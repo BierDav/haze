@@ -10,9 +10,9 @@
     <!-- Upstream sources: haze tag 2.2.0 (this repository), one level up. -->
     <HazeRoot>$(MSBuildThisFileDirectory)../</HazeRoot>
     <DotKtXHazeVersion>0.1.0$(DotKtXVersionSuffix)</DotKtXHazeVersion>
-    <DotKtXCoroutinesVersion>[0.9.20-bierdav.5]</DotKtXCoroutinesVersion>
+    <DotKtXCoroutinesVersion>[0.9.20-bierdav.6]</DotKtXCoroutinesVersion>
 
-    <!-- skiko and Compose UI from BierDav/dotktx.compose, release ci-clr-compose-ui-91: scripts/fetch-compose.sh. -->
+    <!-- skiko and Compose UI from BierDav/dotktx.compose, release ci-clr-compose-ui-94: scripts/fetch-compose.sh. -->
     <DotKtXComposeUiVersion Condition="'$(DotKtXComposeUiVersion)' == ''">0.2.0-bierdav.*</DotKtXComposeUiVersion>
     <RestoreAdditionalProjectSources Condition="Exists('$(MSBuildThisFileDirectory)artifacts/feed')">$(MSBuildThisFileDirectory)artifacts/feed</RestoreAdditionalProjectSources>
 
