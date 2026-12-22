@@ -25,4 +25,4 @@ libskiko for this machine. Then `dotnet build tests/haze-smoke/haze-smoke.ktproj
   whether to render again. They are all private or internal.
 - `HazeConfiguredEffectSurface.kt`: the property `context` of a generic class holds an anonymous object. Without a declared
   type, ilemit fails with "unscoped CIR type 'dotkt$obj…' names no TypeDef".
-- `Shader.skiko.kt`: `ColorFilter.makeBlend` is nullable in the ported skiko version.
+- `Shader.skiko.kt`: `ColorFilter.makeBlend` is nullable in the ported skiko version (still so in Compose build 88).
