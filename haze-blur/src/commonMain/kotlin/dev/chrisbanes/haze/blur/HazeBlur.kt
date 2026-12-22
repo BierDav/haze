@@ -44,7 +44,7 @@ public fun Modifier.hazeBlur(
 )
 
 @Poko
-internal class BlurConfiguration(
+internal data class BlurConfiguration(
   val style: HazeBlurStyle,
   val performanceMode: HazePerformanceMode?,
 )

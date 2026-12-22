@@ -31,5 +31,5 @@ public actual fun createBlendColorFilter(
   color: Int,
   blendMode: BlendMode,
 ): PlatformColorFilter {
-  return ColorFilter.makeBlend(color, blendMode.toSkiaBlendMode())
+  return ColorFilter.makeBlend(color, blendMode.toSkiaBlendMode())!! // Nullable in the skiko version ported to the CLR.
 }
