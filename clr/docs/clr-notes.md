@@ -1,6 +1,6 @@
 # Haze on the CLR (DotKt): notes
 
-Branch `clr/dotkt` of BierDav/haze builds Haze 2.2.0 for .NET with DotKt (SDK `DotKt.Sdk.Mpp` 0.9.42-bierdav.5). Everything for it
+Branch `clr/dotkt` of BierDav/haze builds Haze 2.2.0 for .NET with DotKt (SDK `DotKt.Sdk.Mpp` 0.9.42-bierdav.6). Everything for it
 is in `clr/`; CI is `.github/workflows/clr.yml`, and packages go to the rolling prerelease `ci-clr-dotkt`.
 
 | Project | Upstream module | Package |
@@ -15,7 +15,7 @@ that upstream declares per platform, the same as upstream's macOS ones.
 
 ## Building
 
-`clr/scripts/fetch-compose.sh` downloads skiko and Compose UI (BierDav/dotktx.compose, release `ci-clr-compose-ui-91`) and
+`clr/scripts/fetch-compose.sh` downloads skiko and Compose UI (BierDav/dotktx.compose, release `ci-clr-compose-ui-94`) and
 libskiko for this machine. Then `dotnet build tests/haze-smoke/haze-smoke.ktproj -c Release` in `clr` builds everything.
 `tests/haze-smoke` draws scenes and checks the pixels; CI runs it on .NET and as a NativeAOT executable.
 
