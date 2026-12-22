@@ -12,7 +12,7 @@
     <DotKtXHazeVersion>0.1.0$(DotKtXVersionSuffix)</DotKtXHazeVersion>
     <DotKtXCoroutinesVersion>[0.9.19]</DotKtXCoroutinesVersion>
 
-    <!-- skiko and Compose UI from BierDav/dotktx.compose, release ci-clr-compose-ui: scripts/fetch-compose.sh. -->
+    <!-- skiko and Compose UI from BierDav/dotktx.compose, release ci-clr-compose-ui-88: scripts/fetch-compose.sh. -->
     <DotKtXComposeUiVersion Condition="'$(DotKtXComposeUiVersion)' == ''">0.2.0-bierdav.*</DotKtXComposeUiVersion>
     <RestoreAdditionalProjectSources Condition="Exists('$(MSBuildThisFileDirectory)artifacts/feed')">$(MSBuildThisFileDirectory)artifacts/feed</RestoreAdditionalProjectSources>
 
