@@ -184,7 +184,7 @@ public sealed interface HazeBlurStyleScope {
 }
 
 @Poko
-internal class ResolvedHazeBlurStyle(
+internal data class ResolvedHazeBlurStyle(
   val blurEnabled: Boolean,
   val blurRadius: Dp,
   val noiseFactor: Float,
@@ -331,21 +331,21 @@ public sealed interface HazeColorEffect {
 
 @Immutable
 @Poko
-internal class ColorFilterHazeColorEffect(
+internal data class ColorFilterHazeColorEffect(
   val colorFilter: androidx.compose.ui.graphics.ColorFilter,
   val blendMode: BlendMode,
 ) : HazeColorEffect
 
 @Immutable
 @Poko
-internal class TintColorHazeColorEffect(
+internal data class TintColorHazeColorEffect(
   val color: Color,
   val blendMode: BlendMode,
 ) : HazeColorEffect
 
 @Immutable
 @Poko
-internal class TintBrushHazeColorEffect(
+internal data class TintBrushHazeColorEffect(
   val brush: Brush,
   val blendMode: BlendMode,
 ) : HazeColorEffect

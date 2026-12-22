@@ -115,7 +115,7 @@ public sealed interface HazeSourceSelection {
 }
 
 @Poko
-private class FilteredHazeSourceSelection(
+private data class FilteredHazeSourceSelection(
   val selection: HazeSourceSelection,
   val predicate: (HazeSourceMetadata) -> Boolean,
 ) : HazeSourceSelection

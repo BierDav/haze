@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts/bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts/packages/</PackageOutputPath>
+
+    <!-- Upstream sources: haze tag 2.2.0 (this repository), one level up. -->
+    <HazeRoot>$(MSBuildThisFileDirectory)../</HazeRoot>
+    <DotKtXHazeVersion>0.1.0$(DotKtXVersionSuffix)</DotKtXHazeVersion>
+    <DotKtXCoroutinesVersion>[0.9.19]</DotKtXCoroutinesVersion>
+
+    <!-- skiko and Compose UI from BierDav/dotktx.compose, release ci-clr-compose-ui: scripts/fetch-compose.sh. -->
+    <DotKtXComposeUiVersion Condition="'$(DotKtXComposeUiVersion)' == ''">0.2.0-bierdav.*</DotKtXComposeUiVersion>
+    <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)artifacts/feed</RestoreAdditionalProjectSources>
+
+    <HazeKotcOptions>-Xexpect-actual-classes -opt-in=kotlin.contracts.ExperimentalContracts -opt-in=kotlin.ExperimentalMultiplatform -opt-in=dev.chrisbanes.haze.InternalHazeApi</HazeKotcOptions>
+  </PropertyGroup>
+</Project>

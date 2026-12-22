@@ -1,0 +1,86 @@
+name: clr
+
+on:
+  push:
+    branches: [clr/dotkt]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      # Read by MSBuild; find-dotkt-bugs.py needs JSON.
+      DotKtBirFormat: json
+      DotKtXVersionSuffix: -bierdav.${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: clr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-clr-${{ hashFiles('clr/**/*.ktproj', 'clr/*.props', 'clr/global.json') }}
+      - name: Download skiko and Compose UI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-compose.sh
+      - name: Build
+        run: dotnet build tests/haze-smoke/haze-smoke.ktproj -c Release
+      - name: Check for code DotKt miscompiles
+        run: python3 scripts/find-dotkt-bugs.py artifacts/obj
+      - name: Test
+        run: timeout 300 dotnet artifacts/bin/haze-smoke/Release/net10.0/haze-smoke.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: clr/artifacts/bin/haze-smoke/Release/net10.0
+      - name: Pack
+        run: for p in HazeUtils Haze HazeBlur; do dotnet pack "$p/$p.ktproj" -c Release --no-build; done; ls -la artifacts/packages
+      - name: Publish to release ci-clr-dotkt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ci-clr-dotkt -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create ci-clr-dotkt -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+              --title "CLR (DotKt) CI packages" --notes "Rolling prerelease: DotKtX.Haze packages built from branch clr/dotkt."
+          gh release upload ci-clr-dotkt -R "$GITHUB_REPOSITORY" --clobber artifacts/packages/*.nupkg
+
+  # The same test as a NativeAOT executable, which is what the TV will run.
+  aot:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: BierDav/dotktx.compose.tizen
+          ref: b0194eae172d53802caf4da105785733f2cef568 # clr/aot
+          path: aot-tools
+          sparse-checkout: samples/kotlin-hello/AotRoots
+      - uses: actions/download-artifact@v4
+        with: { name: smoke, path: smoke }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: clr/scripts/aot-smoke.sh smoke hazesmoke.MainKt aot-tools/samples/kotlin-hello/AotRoots/AotRoots.csproj

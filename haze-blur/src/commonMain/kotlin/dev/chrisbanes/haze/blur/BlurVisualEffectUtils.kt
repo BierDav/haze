@@ -106,7 +106,7 @@ internal fun BlurVisualEffect.clearRenderEffectCache() {
 }
 
 @Poko
-internal class RenderEffectParams(
+internal data class RenderEffectParams(
   val blurRadius: Dp,
   val noiseFactor: Float,
   val scale: Float,
@@ -128,7 +128,7 @@ internal class RenderEffectParams(
 )
 
 @Poko
-internal class RenderEffectCacheKey(
+internal data class RenderEffectCacheKey(
   val blurRadiusPx: Float,
   val noiseFactor: Float,
   val scale: Float,

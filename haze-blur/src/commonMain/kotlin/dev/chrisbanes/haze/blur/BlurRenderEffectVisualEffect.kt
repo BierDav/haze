@@ -288,7 +288,7 @@ internal class RenderEffectBlurVisualEffectDelegate(
   }
 
   @Poko
-  private class InputCaptureKey(
+  private data class InputCaptureKey(
     val inputSnapshot: HazeEffectInputSnapshot?,
     val scaleFactor: Float,
     val scaledLayerSize: Size,
