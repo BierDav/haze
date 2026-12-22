@@ -14,7 +14,7 @@
 
     <!-- skiko and Compose UI from BierDav/dotktx.compose, release ci-clr-compose-ui: scripts/fetch-compose.sh. -->
     <DotKtXComposeUiVersion Condition="'$(DotKtXComposeUiVersion)' == ''">0.2.0-bierdav.*</DotKtXComposeUiVersion>
-    <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)artifacts/feed</RestoreAdditionalProjectSources>
+    <RestoreAdditionalProjectSources Condition="Exists('$(MSBuildThisFileDirectory)artifacts/feed')">$(MSBuildThisFileDirectory)artifacts/feed</RestoreAdditionalProjectSources>
 
     <HazeKotcOptions>-Xexpect-actual-classes -opt-in=kotlin.contracts.ExperimentalContracts -opt-in=kotlin.ExperimentalMultiplatform -opt-in=dev.chrisbanes.haze.InternalHazeApi</HazeKotcOptions>
   </PropertyGroup>
