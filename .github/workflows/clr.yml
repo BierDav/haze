@@ -47,7 +47,10 @@ jobs:
       - name: Check for code DotKt miscompiles
         run: python3 scripts/find-dotkt-bugs.py artifacts/obj
       - name: Test
-        run: timeout 300 dotnet artifacts/bin/haze-smoke/Release/net10.0/haze-smoke.dll
+        run: |
+          # What libskiko links to.
+          sudo apt-get install -y -q libegl1 libgl1 libfontconfig1 >/dev/null
+          timeout 300 dotnet artifacts/bin/haze-smoke/Release/net10.0/haze-smoke.dll
       - uses: actions/upload-artifact@v4
         with:
           name: smoke
@@ -83,4 +86,5 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
+      - run: sudo apt-get install -y -q libegl1 libgl1 libfontconfig1 >/dev/null
       - run: clr/scripts/aot-smoke.sh smoke hazesmoke.MainKt aot-tools/samples/kotlin-hello/AotRoots/AotRoots.csproj
