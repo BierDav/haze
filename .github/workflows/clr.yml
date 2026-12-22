@@ -53,6 +53,8 @@ jobs:
           # What libskiko links to.
           sudo apt-get install -y -q libegl1 libgl1 libfontconfig1 >/dev/null
           timeout 300 dotnet artifacts/bin/haze-smoke/Release/net10.0/haze-smoke.dll
+      - name: Load every type and run every static initializer
+        run: timeout 180 dotnet run --file scripts/load-types.cs -- artifacts/bin/haze-smoke/Release/net10.0/DotKtX.Haze*.dll
       - uses: actions/upload-artifact@v4
         with:
           name: smoke
