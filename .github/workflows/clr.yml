@@ -46,6 +46,8 @@ jobs:
         run: dotnet build tests/haze-smoke/haze-smoke.ktproj -c Release
       - name: Check for code DotKt miscompiles
         run: python3 scripts/find-dotkt-bugs.py artifacts/obj
+      - name: Verify the compiled code
+        run: python3 scripts/check-il.py artifacts/bin/haze-smoke/Release/net10.0/DotKtX.Haze*.dll
       - name: Test
         run: |
           # What libskiko links to.
