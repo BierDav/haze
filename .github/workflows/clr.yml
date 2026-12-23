@@ -2,7 +2,7 @@ name: clr
 
 on:
   push:
-    branches: [clr/dotkt]
+    branches: [clr/trial-4b9d5b8e0]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       # Read by MSBuild; find-dotkt-bugs.py needs JSON.
       DotKtBirFormat: json
-      DotKtXVersionSuffix: -bierdav.${{ github.run_number }}
+      DotKtXVersionSuffix: -main.4b9d5b8e0.${{ github.run_number }}
     defaults:
       run:
         working-directory: clr
@@ -65,14 +65,14 @@ jobs:
           path: clr/artifacts/bin/haze-smoke/Release/net10.0
       - name: Pack
         run: for p in HazeUtils Haze HazeBlur; do dotnet pack "$p/$p.ktproj" -c Release --no-build; done; ls -la artifacts/packages
-      - name: Publish to release ci-clr-dotkt
+      - name: Publish to release trial-4b9d5b8e0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ci-clr-dotkt -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create ci-clr-dotkt -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+          gh release view trial-4b9d5b8e0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create trial-4b9d5b8e0 -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
               --title "CLR (DotKt) CI packages" --notes "Rolling prerelease: DotKtX.Haze packages built from branch clr/dotkt."
-          gh release upload ci-clr-dotkt -R "$GITHUB_REPOSITORY" --clobber artifacts/packages/*.nupkg
+          gh release upload trial-4b9d5b8e0 -R "$GITHUB_REPOSITORY" --clobber artifacts/packages/*.nupkg
 
   # The same test as a NativeAOT executable, which is what the TV will run.
   aot:
