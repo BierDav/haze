@@ -1,0 +1,19 @@
+<Project Sdk="DotKt.Sdk">
+  <!-- Draws blurred scenes with skiko and checks the pixels. Needs scripts/fetch-compose.sh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DotKtKotcOptions>-opt-in=androidx.compose.ui.ExperimentalComposeUiApi -opt-in=androidx.compose.ui.InternalComposeUiApi</DotKtKotcOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../HazeUtils/HazeUtils.ktproj" />
+    <ProjectReference Include="../../Haze/Haze.ktproj" />
+    <ProjectReference Include="../../HazeBlur/HazeBlur.ktproj" />
+    <PackageReference Include="DotKtX.AndroidX.Compose.Runtime" Version="$(DotKtXComposeUiVersion)" />
+    <PackageReference Include="DotKtX.AndroidX.Compose.Ui" Version="$(DotKtXComposeUiVersion)" />
+    <PackageReference Include="DotKtX.AndroidX.Compose.Animation.Core" Version="$(DotKtXComposeUiVersion)" />
+    <PackageReference Include="DotKtX.AndroidX.Compose.Foundation.Layout" Version="$(DotKtXComposeUiVersion)" />
+    <PackageReference Include="DotKtX.JetBrains.Skiko" Version="$(DotKtXComposeUiVersion)" />
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+    <None Include="../../artifacts/native/*" CopyToOutputDirectory="PreserveNewest" LinkBase="." />
+  </ItemGroup>
+</Project>

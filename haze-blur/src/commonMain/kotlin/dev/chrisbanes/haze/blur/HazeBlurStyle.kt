@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.InternalHazeApi
-import dev.chrisbanes.haze.Poko
 
 /**
  * A [ProvidableCompositionLocal] which provides Blur Style writes inherited by all
@@ -188,8 +187,7 @@ public sealed interface HazeBlurStyleScope {
 }
 
 @OptIn(InternalHazeApi::class)
-@Poko
-internal class ResolvedHazeBlurStyle(
+internal data class ResolvedHazeBlurStyle(
   val blurEnabled: Boolean,
   val blurRadius: Dp,
   val noiseFactor: Float,
@@ -338,24 +336,21 @@ public sealed interface HazeColorEffect {
 
 @Immutable
 @OptIn(InternalHazeApi::class)
-@Poko
-internal class ColorFilterHazeColorEffect(
+internal data class ColorFilterHazeColorEffect(
   val colorFilter: androidx.compose.ui.graphics.ColorFilter,
   val blendMode: BlendMode,
 ) : HazeColorEffect
 
 @Immutable
 @OptIn(InternalHazeApi::class)
-@Poko
-internal class TintColorHazeColorEffect(
+internal data class TintColorHazeColorEffect(
   val color: Color,
   val blendMode: BlendMode,
 ) : HazeColorEffect
 
 @Immutable
 @OptIn(InternalHazeApi::class)
-@Poko
-internal class TintBrushHazeColorEffect(
+internal data class TintBrushHazeColorEffect(
   val brush: Brush,
   val blendMode: BlendMode,
 ) : HazeColorEffect

@@ -11,7 +11,6 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.InternalHazeApi
 import dev.chrisbanes.haze.LocalHazePerformanceMode
-import dev.chrisbanes.haze.Poko
 import dev.chrisbanes.haze.hazeEffect
 
 /**
@@ -45,8 +44,7 @@ public fun Modifier.hazeBlur(
 )
 
 @OptIn(InternalHazeApi::class)
-@Poko
-internal class BlurConfiguration(
+internal data class BlurConfiguration(
   val style: HazeBlurStyle,
   val performanceMode: HazePerformanceMode?,
 )
