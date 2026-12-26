@@ -22,7 +22,6 @@ libskiko for this machine. Then `dotnet build tests/haze-smoke/haze-smoke.ktproj
 ## Changed upstream lines
 
 - `@Poko` classes are `data` classes: DotKt's kotc does not run the Poko compiler plugin, and Haze compares them to decide
-  whether to render again. They are all private or internal.
+  whether to render again. All are private or internal. The Gradle plugin rejects the annotation on a data class.
 - `HazeConfiguredEffectSurface.kt`: the property `context` of a generic class holds an anonymous object. Without a declared
   type, ilemit fails with "unscoped CIR type 'dotkt$obj…' names no TypeDef".
-- `Shader.skiko.kt`: `ColorFilter.makeBlend` is nullable in the ported skiko version (still so in Compose build 88).

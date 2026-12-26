@@ -107,7 +107,6 @@ private class SurfaceInputVersion(
   override fun toString(): String = "SurfaceInputVersion(area=$area, layer=$layer, version=$version, size=$size)"
 }
 
-@Poko
 private data class SurfaceInputSnapshot(
   val entries: List<SurfaceInputVersion>,
   // A member's cross-window pre-draw pulse is the only signal when the source's contentVersion is unchanged.
@@ -172,6 +171,7 @@ private class ConfiguredSurface<Style>(
   override val hasBackdropInput: Boolean
     get() = input is HazeInput.Backdrop || members.any { it.hasBackdropInput }
   private val trackedScope = anchor.node.surfaceLifecycleScope()
+
   // DotKt: without the type, ilemit cannot name the anonymous object (clr/docs/clr-notes.md).
   private val context: HazeEffectLifecycleScope = object : HazeEffectLifecycleScope by trackedScope {
     // The delegate would hand out the anchor member's own surface, not this configured one.
