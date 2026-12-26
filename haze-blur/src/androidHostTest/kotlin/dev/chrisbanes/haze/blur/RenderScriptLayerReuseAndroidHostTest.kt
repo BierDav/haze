@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import assertk.assertThat
+import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.each
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEmpty
@@ -54,6 +55,7 @@ import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeSampling
 import dev.chrisbanes.haze.TrimMemoryLevel
 import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.test.CountingGraphicsContext
 import dev.chrisbanes.haze.test.ScreenshotTest
 import dev.chrisbanes.haze.test.ScreenshotUiTest
 import dev.chrisbanes.haze.test.runScreenshotTest
@@ -268,7 +270,7 @@ class RenderScriptLayerReuseAndroidHostTest : ScreenshotTest() {
     val h = Harness(NOISY)
     setContent { h.Content() }
     frame()
-    val graphicsContext = checkNotNull(h.factory.graphicsContext)
+    val graphicsContext = CountingGraphicsContext(checkNotNull(h.factory.graphicsContext))
     val capture = h.delegate.captureLayer.acquire(graphicsContext)
     val padded = h.delegate.paddedLayer.acquire(graphicsContext, key = 1L)
     val presentation = checkNotNull(h.delegate.presentationLayer.layer)
@@ -281,6 +283,7 @@ class RenderScriptLayerReuseAndroidHostTest : ScreenshotTest() {
     assertThat(h.delegate.presentationLayer.layer).isNotNull().isSameInstanceAs(presentation)
     assertThat(capture.isReleased).isFalse()
     assertThat(padded.isReleased).isFalse()
+    assertThat(graphicsContext.releasedLayers).isEmpty()
     assertThat(presentation.isReleased).isFalse()
     assertThat(h.delegate.noiseShaders.buildCount).isEqualTo(1)
   }
@@ -291,7 +294,7 @@ class RenderScriptLayerReuseAndroidHostTest : ScreenshotTest() {
     val h = Harness(NOISY)
     setContent { h.Content() }
     frame()
-    val graphicsContext = checkNotNull(h.factory.graphicsContext)
+    val graphicsContext = CountingGraphicsContext(checkNotNull(h.factory.graphicsContext))
     val capture = h.delegate.captureLayer.acquire(graphicsContext)
     val padded = h.delegate.paddedLayer.acquire(graphicsContext, key = 1L)
 
@@ -302,8 +305,35 @@ class RenderScriptLayerReuseAndroidHostTest : ScreenshotTest() {
 
     assertThat(capture.isReleased).isTrue()
     assertThat(padded.isReleased).isTrue()
+    assertThat(graphicsContext.releasedLayers).containsExactlyInAnyOrder(capture, padded)
     assertThat(h.delegate.captureLayer.layer).isNull()
     assertThat(h.delegate.paddedLayer.layer).isNull()
+  }
+
+  @Test
+  @Config(sdk = [35])
+  fun draw_firstCaptureIsPending_presentsTintAndNoise() = runScreenshotTest {
+    val h = Harness(
+      HazeBlurStyle {
+        blurRadius(24.dp)
+        noiseFactor(1f)
+        colorEffects(listOf(HazeColorEffect.tint(Color.Red.copy(alpha = 0.5f))))
+      },
+    )
+    h.factory.fullDrawSize = Size(100f, 100f)
+    h.factory.onDelegate = { delegate ->
+      // Keep the job suspended until disposal by leaving the Surface buffer undelivered.
+      delegate.writeToSurface = { _, _, _ -> }
+    }
+    setContent { h.Content() }
+    val pixels = frame()
+
+    assertThat(h.delegate.currentJob?.isActive).isNotNull().isTrue()
+    assertThat(h.delegate.canDrawRetainedOutput()).isFalse()
+    val center = pixels[50, 50]
+    assertThat(center.red - center.green, "red tint").isCloseTo(0.5f, 0.01f)
+    val green = (20..80).map { x -> pixels[x, 50].green }
+    assertThat(green.max() - green.min(), "grain contrast").isGreaterThan(0.02f)
   }
 
   @Test
@@ -322,7 +352,7 @@ class RenderScriptLayerReuseAndroidHostTest : ScreenshotTest() {
       val step = h.redraw(this)
       repeat(2) { h.redraw(this) }
 
-      assertThat(h.delegate.currentJob?.isActive).isEqualTo(true)
+      assertThat(h.delegate.currentJob?.isActive).isNotNull().isTrue()
       assertThat(presented.filter { it.first != it.second }, "mis-scaled presentations").isEmpty()
       // The capture now covers about 23px; presented at the old scale, this pixel would stay white.
       assertThat(step[60, 50].red).isCloseTo(1f, 0.05f)
@@ -481,6 +511,7 @@ class RenderScriptLayerReuseAndroidHostTest : ScreenshotTest() {
 
     /** When set, runs the delegate's whole draw over a layer of this size instead of only its presentation. */
     var fullDrawSize: Size? = null
+    var onDelegate: (RenderScriptBlurVisualEffectDelegate) -> Unit = {}
     var draws = 0
       private set
 
@@ -506,6 +537,7 @@ class RenderScriptLayerReuseAndroidHostTest : ScreenshotTest() {
           graphicsContext,
           runtime.requirePlatformContext(),
         ).also {
+          onDelegate(it)
           own = it
           delegate = it
         }

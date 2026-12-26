@@ -16,6 +16,8 @@ import kotlin.jvm.JvmInline
 
 /**
  * Input-sampling policies used by the explicit-input [hazeEffect] overload.
+ *
+ * Future minor releases may add subtypes. Keep an `else` branch when you match exhaustively with `when`.
  */
 public sealed interface HazeSampling {
   /** Library-defined sampling defaults. */
@@ -88,6 +90,7 @@ public fun <Style> Modifier.hazeEffect(
   }
 }
 
+@OptIn(InternalHazeApi::class)
 private class TypedHazeEffectNodeElement<Style>(
   val factory: HazeEffectFactory<Style>,
   val input: HazeInput,
@@ -129,7 +132,7 @@ private class TypedHazeEffectNodeElement<Style>(
   }
 
   override fun hashCode(): Int {
-    var result = 0
+    var result = factory.hashCode()
     result = 31 * result + input.hashCode()
     result = 31 * result + (style?.hashCode() ?: 0)
     result = 31 * result + sampling.hashCode()

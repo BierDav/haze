@@ -23,6 +23,8 @@ class GlassProfilingStyleTest {
       GlassProfilingScenario.SourceUpdateIndependent2,
       GlassProfilingScenario.SourceUpdateContainer2,
       GlassProfilingScenario.SourceUpdateContainer4,
+      GlassProfilingScenario.SourceUpdateIndependent6,
+      GlassProfilingScenario.SourceUpdateContainerSeparate6,
       GlassProfilingScenario.ContainerGap2,
       GlassProfilingScenario.ContainerJoinLeave,
       GlassProfilingScenario.ContainerGroup3,
@@ -61,7 +63,8 @@ class GlassProfilingStyleTest {
 
 private fun resolvedShape(scenario: GlassProfilingScenario): CornerBasedShape {
   val style = profilingGlassStyle(scenario, glassProfilingFrame(scenario, 0.75f), Color.White) { 24.dp }
-  // Replay the real style without adding a public library API just for a sample test.
+  // The resolver is internal to haze-glass. This sample test checks the shape after the actual
+  // style replay, including overrides, and the library exposes no public resolved-shape query.
   val appearance = Class.forName("dev.chrisbanes.haze.glass.GlassSystemAppearance").getField("Light").get(null)
   val resolve = Class.forName("dev.chrisbanes.haze.glass.GlassStyleKt")
     .methods.single { it.name == "resolveGlassStyleValues" }

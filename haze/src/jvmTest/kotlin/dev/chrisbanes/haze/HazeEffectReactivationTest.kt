@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.requireLayoutCoordinates
@@ -32,15 +33,19 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.doesNotContain
 import assertk.assertions.hasSize
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
 import assertk.assertions.isNotEmpty
 import assertk.assertions.isNotNull
+import assertk.assertions.isNull
 import assertk.assertions.isSameInstanceAs
+import assertk.assertions.isTrue
 import dev.chrisbanes.haze.test.ContextTest
 import kotlin.test.Test
 
@@ -70,7 +75,7 @@ class HazeEffectReactivationTest : ContextTest() {
 
     val effect = checkNotNull(node)
     val root = effect.requireLayoutCoordinates().findRootCoordinates()
-    val before = effect.surfaceBounds(root)
+    val before = effect.surfaceRelocation.boundsInOwner(root)
     assertThat(before).isNotNull()
 
     runOnIdle { active.value = false }
@@ -79,7 +84,34 @@ class HazeEffectReactivationTest : ContextTest() {
     waitForIdle()
 
     assertThat(factory.attachCount).isEqualTo(2)
-    assertThat(effect.surfaceBounds(root)).isEqualTo(before)
+    assertThat(effect.surfaceRelocation.boundsInOwner(root)).isEqualTo(before)
+  }
+
+  @Test
+  fun onDetach_reusableEffectReleasesItsSourceSelectionSnapshot() = runComposeUiTest {
+    val state = HazeState()
+    val active = mutableStateOf(true)
+    lateinit var node: HazeEffectNode
+    setContent {
+      Box(Modifier.size(80.dp)) {
+        Box(Modifier.size(50.dp).hazeSource(state))
+        ReusableContentHost(active.value) {
+          Box(
+            Modifier.size(50.dp)
+              .hazeEffect(TestEffectFactory, HazeInput.Sources(state), Unit)
+              .captureEffectNode { node = it },
+          )
+        }
+      }
+    }
+    runOnIdle {
+      assertThat(node.lastSeenStateAreas).containsExactly(state.areas.single())
+      active.value = false
+    }
+    runOnIdle {
+      assertThat(node.isAttached).isFalse()
+      assertThat(node.lastSeenStateAreas).isEmpty()
+    }
   }
 
   @Test
@@ -186,8 +218,41 @@ class HazeEffectReactivationTest : ContextTest() {
     assertThat(reattached).isNotEmpty()
     for (node in reattached) {
       val root = node.requireLayoutCoordinates().findRootCoordinates()
-      assertThat(node.surfaceBounds(root)).isNotNull()
+      assertThat(node.surfaceRelocation.boundsInOwner(root)).isNotNull()
     }
+  }
+
+  @Test
+  fun measuredButUnplacedEffect_hidesRelocationBoundsUntilPlacedAgain() = runComposeUiTest {
+    val placed = mutableStateOf(true)
+    var node: HazeEffectNode? = null
+    setContent {
+      Layout(
+        content = {
+          Box(Modifier.hazeEffect(TestEffectFactory, HazeInput.Content, Unit).captureEffectNode { node = it })
+        },
+        modifier = Modifier.size(50.dp),
+      ) { measurables, constraints ->
+        val child = measurables.single().measure(constraints)
+        layout(child.width, child.height) {
+          if (placed.value) child.place(0, 0)
+        }
+      }
+    }
+    val effect = runOnIdle { checkNotNull(node) }
+    val root = runOnIdle { effect.requireLayoutCoordinates().findRootCoordinates() }
+    val before = runOnIdle {
+      val bounds = effect.surfaceRelocation.boundsInOwner(root)
+      assertThat(bounds).isNotNull()
+      placed.value = false
+      bounds
+    }
+    runOnIdle {
+      assertThat(effect.isAttached, "the measured node stays attached").isTrue()
+      assertThat(effect.surfaceRelocation.boundsInOwner(root)).isNull()
+      placed.value = true
+    }
+    runOnIdle { assertThat(effect.surfaceRelocation.boundsInOwner(root)).isEqualTo(before) }
   }
 
   @Test

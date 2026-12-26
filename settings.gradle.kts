@@ -15,6 +15,9 @@ pluginManagement {
         includeGroupAndSubgroups("com.google")
       }
     }
+    if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
+      maven("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     mavenCentral()
     gradlePluginPortal()
   }
@@ -22,14 +25,9 @@ pluginManagement {
 
 dependencyResolutionManagement {
   repositories {
-    // Maven Central rate-limits large Robolectric SDK downloads on GitHub Actions (HTTP 429).
-    // Gradle fetches these jars before the offline tests, so prefer the mirror here.
+    // Prefer Google's mirror to avoid Maven Central rate limits on GitHub Actions.
     if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
-      maven("https://maven-central.storage-download.googleapis.com/maven2/") {
-        content {
-          includeModule("org.robolectric", "android-all-instrumented")
-        }
-      }
+      maven("https://maven-central.storage-download.googleapis.com/maven2/")
     }
     mavenCentral()
     google()
@@ -37,12 +35,14 @@ dependencyResolutionManagement {
     // Compose Multiplatform pre-releases
     // maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
 
-    mavenLocal()
+    if (gradleBooleanProperty("haze.useMavenLocal")) {
+      mavenLocal()
+    }
   }
 }
 
 plugins {
-  id("com.gradle.develocity") version "4.6.1"
+  id("com.gradle.develocity") version "4.6.2"
 }
 
 val isCi: Boolean get() = !System.getenv("CI").isNullOrEmpty()
@@ -124,6 +124,7 @@ include(
   ":internal:benchmark",
   ":internal:context-test",
   ":internal:dokka",
+  ":internal:layoutlib-smoke",
   ":internal:screenshot-test",
   ":sample:shared",
   ":sample:screenshot-tests",

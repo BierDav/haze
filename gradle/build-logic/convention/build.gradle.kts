@@ -22,13 +22,13 @@ kotlin {
 spotless {
   kotlin {
     target("src/**/*.kt")
-    ktlint()
+    ktlint(libs.versions.ktlint.get())
     licenseHeaderFile(rootProject.file("../../spotless/copyright.txt"))
   }
 
   kotlinGradle {
     target("*.kts")
-    ktlint()
+    ktlint(libs.versions.ktlint.get())
     licenseHeaderFile(rootProject.file("../../spotless/copyright.txt"), "(^(?![\\/ ]\\**).*$)")
   }
 }
@@ -41,10 +41,23 @@ testing {
   }
 }
 
+val repositoryRoot = rootProject.layout.projectDirectory.dir("../..")
+tasks.test {
+  workingDir(repositoryRoot)
+  inputs.files(
+    fileTree(repositoryRoot) {
+      include("**/src/*/kotlin/**/*.kt", "**/src/**/robolectric.properties", "*/build.gradle.kts", "CHANGELOG.md")
+      exclude("**/build/**", "**/node_modules/**", "**/.*/**")
+    },
+  ).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
   testImplementation(libs.assertk)
+  testImplementation(libs.kotlin.compilerEmbeddable)
 
   compileOnly(libs.android.gradlePlugin)
+  compileOnly(libs.kotlin.composeCompilerGradlePlugin)
   compileOnly(libs.kotlin.gradlePlugin)
   compileOnly(libs.spotless.gradlePlugin)
   compileOnly(libs.compose.gradlePlugin)

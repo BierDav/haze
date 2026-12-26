@@ -23,7 +23,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEmpty
 import dev.chrisbanes.haze.test.ContextTest
-import java.awt.Frame
+import dev.chrisbanes.haze.test.createTestWindow
 import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class, InternalHazeApi::class, ExperimentalComposeUiApi::class)
@@ -44,7 +44,7 @@ class HazePreDrawListenerChurnTest : ContextTest() {
           Box(Modifier.size(100.dp).hazeSource(hazeState, key = sourceKey))
         }
         CompositionLocalProvider(LocalAwtWindow provides effectWindow) {
-          // Attach the effect node without placing it so lastKnownCoordinates stays null.
+          // Attach the effect node without placing it so it has no layout coordinates.
           Layout(
             content = {
               Spacer(
@@ -77,8 +77,8 @@ class HazePreDrawListenerChurnTest : ContextTest() {
 
       assertThat(area.preDrawListeners).isNotEmpty()
     } finally {
-      (sourceWindow as? Frame)?.dispose()
-      (effectWindow as? Frame)?.dispose()
+      sourceWindow.dispose()
+      effectWindow.dispose()
     }
   }
 
@@ -127,8 +127,8 @@ class HazePreDrawListenerChurnTest : ContextTest() {
       assertThat(preDrawListenerWrites).isEqualTo(0)
       assertThat(area.preDrawListeners).isNotEmpty()
     } finally {
-      (sourceWindow as? Frame)?.dispose()
-      (effectWindow as? Frame)?.dispose()
+      sourceWindow.dispose()
+      effectWindow.dispose()
     }
   }
 
@@ -168,8 +168,8 @@ class HazePreDrawListenerChurnTest : ContextTest() {
 
       assertThat(area.preDrawListeners).isEmpty()
     } finally {
-      (sourceWindow as? Frame)?.dispose()
-      (effectWindow as? Frame)?.dispose()
+      sourceWindow.dispose()
+      effectWindow.dispose()
     }
   }
 }

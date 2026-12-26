@@ -1,6 +1,6 @@
 # Haze on the CLR (DotKt): notes
 
-Branch `clr/dotkt` of BierDav/haze builds Haze 2.2.0 for .NET with DotKt (SDK `DotKt.Sdk.Mpp` 0.9.42-bierdav.6). Everything for it
+Branch `clr/dotkt` of BierDav/haze builds the Haze sources from this checkout for .NET with DotKt (SDK `DotKt.Sdk.Mpp` 0.9.42-bierdav.6). Everything for it
 is in `clr/`; CI is `.github/workflows/clr.yml`, and packages go to the rolling prerelease `ci-clr-dotkt`.
 
 | Project | Upstream module | Package |

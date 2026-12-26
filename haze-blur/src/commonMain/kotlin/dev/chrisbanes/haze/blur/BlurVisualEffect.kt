@@ -1,6 +1,8 @@
 // Copyright 2025, Christopher Banes and the Haze project contributors
 // SPDX-License-Identifier: Apache-2.0
 
+@file:OptIn(InternalHazeApi::class)
+
 package dev.chrisbanes.haze.blur
 
 import androidx.collection.LruCache
@@ -34,7 +36,6 @@ import dev.chrisbanes.haze.asBrush
 
 /** Node-owned Blur renderer configured by [BlurConfiguration]. */
 @Stable
-@OptIn(InternalHazeApi::class)
 internal class BlurVisualEffect(
   private val progressiveBrushFactory: (HazeProgressive) -> Brush = { it.asBrush() },
   internal val renderEffectSlotFactory: () -> BlurRenderEffectSlot = ::BlurRenderEffectSlot,
@@ -50,8 +51,9 @@ internal class BlurVisualEffect(
   internal var needsDelegateSelection: Boolean = true
     private set
 
-  /** Canvas acceleration the Android delegate was last selected for; null until selected. */
-  internal var selectedForHardwareCanvas: Boolean? = null
+  // Android can draw a software frame between hardware frames without releasing the primary delegate.
+  internal var usesSoftwareDrawDelegate: Boolean = false
+  internal var renderScriptInitializationFailed: Boolean = false
   private var needsLayerBoundsInvalidation: Boolean = false
   internal val renderEffectCache =
     LruCache<RenderEffectCacheKey, PlatformRenderEffect>(maxSize = 50)
@@ -70,15 +72,27 @@ internal class BlurVisualEffect(
   private var resolvedStyle: ResolvedHazeBlurStyle =
     resolveHazeBlurStyle(HazeBlurStyle, HazeBlurStyle)
 
-  internal var delegate: Delegate = ScrimBlurVisualEffectDelegate(this)
+  private var primaryDelegate: Delegate = ScrimBlurVisualEffectDelegate(this)
+  private var softwareDrawDelegate: Delegate? = null
+
+  internal val selectedDelegate: Delegate?
+    get() = if (usesSoftwareDrawDelegate) softwareDrawDelegate else primaryDelegate
+
+  internal var delegate: Delegate
+    get() = checkNotNull(selectedDelegate)
     set(value) {
-      if (value != field) {
-        HazeLogger.d(TAG) { "delegate changed. Current $field. New: $value" }
+      val previous = selectedDelegate
+      if (value != previous) {
+        HazeLogger.d(TAG) { "delegate changed. Current $previous. New: $value" }
         if (isAttached) {
           value.attach()
-          field.detach()
+          previous?.detach()
         }
-        field = value
+        if (usesSoftwareDrawDelegate) {
+          softwareDrawDelegate = value
+        } else {
+          primaryDelegate = value
+        }
       }
     }
 
@@ -86,14 +100,18 @@ internal class BlurVisualEffect(
     if (!isAttached) {
       isAttached = true
       lifecycleScope = scope
-      delegate.attach()
+      primaryDelegate.attach()
+      softwareDrawDelegate?.attach()
     }
   }
 
   override fun detach() {
     if (isAttached) {
+      primaryDelegate.detach()
+      clearSoftwareDrawDelegate()
+      renderScriptInitializationFailed = false
       isAttached = false
-      delegate.detach()
+      needsDelegateSelection = true
       clearRenderEffectCache()
       lifecycleScope = null
     }
@@ -174,24 +192,31 @@ internal class BlurVisualEffect(
   }
 
   override fun onTrimMemory(level: TrimMemoryLevel) {
-    lifecycleScope?.let { delegate.onTrimMemory(it, level) }
+    if (level == TrimMemoryLevel.COMPLETE) clearPlatformBlurCaches()
+    lifecycleScope?.let {
+      primaryDelegate.onTrimMemory(it, level)
+      softwareDrawDelegate?.onTrimMemory(it, level)
+    }
     clearRenderEffectCache()
   }
 
-  override fun canDrawRetainedOutput(): Boolean {
-    return delegate.canDrawRetainedOutput()
-  }
+  // Before the next canvas is known, count the primary and the software delegate if used last.
+  override fun canDrawRetainedOutput(): Boolean =
+    primaryDelegate.canDrawRetainedOutput() ||
+      (usesSoftwareDrawDelegate && softwareDrawDelegate?.canDrawRetainedOutput() == true)
 
-  override fun shouldDrawRetainedOutput(): Boolean {
-    return delegate.shouldDrawRetainedOutput()
-  }
+  override fun shouldDrawRetainedOutput(): Boolean =
+    primaryDelegate.shouldDrawRetainedOutput() ||
+      (usesSoftwareDrawDelegate && softwareDrawDelegate?.shouldDrawRetainedOutput() == true)
 
   override fun clearRetainedOutput() {
-    delegate.clearRetainedOutput()
+    primaryDelegate.clearRetainedOutput()
+    softwareDrawDelegate?.clearRetainedOutput()
   }
 
   override fun invalidateRetainedOutput() {
-    delegate.invalidateRetainedOutput()
+    primaryDelegate.invalidateRetainedOutput()
+    softwareDrawDelegate?.invalidateRetainedOutput()
   }
 
   override fun shouldClipToNodeBounds(): Boolean = blurredEdgeTreatment.isBounded()
@@ -201,9 +226,15 @@ internal class BlurVisualEffect(
   }
 
   private fun DrawScope.selectDelegateForDraw(context: HazeEffectRuntimeDrawScope) {
-    // Android's updateDelegate keeps the delegate unless selection is needed or the canvas changed.
+    if (!blurEnabled) clearSoftwareDrawDelegate()
     delegate = updateDelegate(context, this)
     needsDelegateSelection = false
+  }
+
+  private fun clearSoftwareDrawDelegate() {
+    if (isAttached) softwareDrawDelegate?.detach()
+    softwareDrawDelegate = null
+    usesSoftwareDrawDelegate = false
   }
 
   internal val blurEnabled: Boolean get() = resolvedStyle.blurEnabled
@@ -346,3 +377,5 @@ internal expect fun BlurVisualEffect.updateDelegate(
   context: HazeEffectRuntimeDrawScope,
   drawScope: DrawScope,
 ): BlurVisualEffect.Delegate
+
+internal expect fun clearPlatformBlurCaches()

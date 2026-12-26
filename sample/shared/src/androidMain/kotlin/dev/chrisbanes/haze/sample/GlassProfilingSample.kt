@@ -42,7 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -269,7 +269,7 @@ private fun GlassProfilingScene(
   val attachGlass = shouldAttachProfilingGlass(scenario, state.phase)
   // Read inside the join/leave composable, so only it recomposes when membership changes.
   val visibleMemberCount = remember(state) {
-    derivedStateOf { glassProfilingJoinLeaveMemberCount(state.progress) }
+    computedStateOf { glassProfilingJoinLeaveMemberCount(state.progress) }
   }
 
   Box(
@@ -666,6 +666,8 @@ internal fun profilingGlassStyle(
     GlassProfilingScenario.SourceUpdateContainer4,
     GlassProfilingScenario.SourceUpdateContainer4Continuous,
     GlassProfilingScenario.SourceUpdateContainer4ContinuousPerformance,
+    GlassProfilingScenario.SourceUpdateIndependent6,
+    GlassProfilingScenario.SourceUpdateContainerSeparate6,
     -> Unit
   }
 }.then {

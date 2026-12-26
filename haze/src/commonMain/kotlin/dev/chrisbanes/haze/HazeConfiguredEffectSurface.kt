@@ -38,6 +38,9 @@ public class HazeConfiguredEffectSurface<Style> internal constructor(
 ) {
   private val renderer = ConfiguredSurface(anchor, factory.createRenderer(), style, bounds, members, drawsMembersOnDecline) { surface.changed() }
 
+  internal val nativeRendererIdentityForTest: Any? get() = renderer.nativeRenderer
+  internal fun localsChangedForTest(): Boolean = renderer.localsChangedForTest()
+
   /** Opaque handle submitted to the same owner draw boundary as ordinary surfaces. */
   public val surface: HazeEffectSurface = HazeEffectSurface(anchor.node, renderer).also {
     it.relocateTo(anchor.owner)
@@ -123,7 +126,6 @@ private data class SurfaceInputSnapshot(
   }
 }
 
-@Suppress("UNCHECKED_CAST")
 private class ConfiguredSurface<Style>(
   private val anchor: HazeEffectSurface,
   private val renderer: HazeEffectRenderer<Style>,
@@ -134,10 +136,10 @@ private class ConfiguredSurface<Style>(
   private val drawsMembersOnDecline: Boolean,
   private val notifyChanged: () -> Unit,
 ) : HazeConfiguredSurfaceDraw {
-  private val backend = HazeBackdropBackendState().also { it.attach(anchor.node.surfaceNativeEligible()) }
-  private var nativeRenderer: HazeBackdropRenderer? = null
+  private val backend = HazeBackdropBackendState().also { it.attach(anchor.node.surfaceRelocation.nativeEligible()) }
+  var nativeRenderer: HazeBackdropRenderer? = null
+    private set
   private var preparedBackdrop: HazeEffectBackdrop? = null
-  private var temporaryFallback = false
 
   // Whether the last native preparation produced a capture. A temporarily rejected cluster then
   // reports its footprint without re-preparing the native backdrop (which releases the layers the
@@ -177,8 +179,8 @@ private class ConfiguredSurface<Style>(
       get() = error("A configured surface's renderer cannot relocate a surface of its own")
     override val modifierSize: Size get() = bounds.size
   }
-  private val lifecycle get() = renderer as? HazeEffectRendererLifecycle<Style>
-  private val hooks get() = renderer as? HazeEffectRendererDrawHooks<Style>
+  private val lifecycle get() = HazeEffectRendererBinding.lifecycleCapability(renderer)
+  private val hooks get() = HazeEffectRendererBinding.drawHooksCapability(renderer)
   private val retained get() = renderer as? HazeEffectRendererRetainedOutput
 
   init {
@@ -216,9 +218,8 @@ private class ConfiguredSurface<Style>(
       preparedBackdrop = null
       hasNativeCapture = false
       recovered = false
-      temporaryFallback = false
       input = nextInput
-      backend.attach(anchor.node.surfaceNativeEligible())
+      backend.attach(anchor.node.surfaceRelocation.nativeEligible())
     } else if (this.style == style && this.bounds.size == bounds.size && this.members == members && !configurationPending && !trackedScope.localsChanged()) {
       if (this.bounds == bounds) return false
       // Moved without resizing: the renderer configures nothing by position, so only its output is stale.
@@ -282,6 +283,8 @@ private class ConfiguredSurface<Style>(
     if (configurationPending || trackedScope.localsChanged()) updateLifecycle()
   }
 
+  fun localsChangedForTest(): Boolean = trackedScope.localsChanged()
+
   private fun stopObservation() {
     observerGeneration++
     observationToken = null
@@ -300,7 +303,7 @@ private class ConfiguredSurface<Style>(
     // Core members already enforce selection, demand, window boundaries and source ordering.
     // Equal Content inputs still represent distinct areas; Sources shared by members are deduped.
     // Members without drawable geometry have no selection to compare, so they cannot split the cluster.
-    val selections = members.mapNotNull { it.node.surfaceInputEntries(owner) }
+    val selections = members.mapNotNull { it.node.surfaceRelocation.inputEntries(owner) }
     // Equal Sources can still resolve differently (Behind ancestors); never draw one member's exclusions.
     mixedSelection = input !is HazeInput.Content && selections.map { it.mapTo(mutableSetOf()) { entry -> entry.area } }.distinct().size > 1
     entries = selections.flatten().distinctBy { it.area }.sortedBy { it.area.zIndex }
@@ -385,7 +388,7 @@ private class ConfiguredSurface<Style>(
     layerOffset = Offset.Zero - layerBounds.topLeft
     if (layerSize.minDimension <= 0f || !layerSize.width.isFinite() || !layerSize.height.isFinite()) return null
     nativePrepared = false
-    var native = input is HazeInput.Backdrop && (!backend.usesFallback || temporaryFallback)
+    var native = input is HazeInput.Backdrop && (!backend.usesFallback || backend.canRecoverSurfaceBudget)
     if (native) {
       try {
         nativeRenderer = nativeRenderer ?: createHazeBackdropRenderer()
@@ -399,23 +402,23 @@ private class ConfiguredSurface<Style>(
         native = false
       }
     } else if (input is HazeInput.Backdrop && backend.usesFallback) {
-      members.forEach { it.usePortableInput(backend.selection == HazeBackdropBackendSelection.FallbackFailed, temporary = temporaryFallback) }
+      members.forEach { it.usePortableInput(backend.selection == HazeBackdropBackendSelection.FallbackFailed, temporary = backend.canRecoverSurfaceBudget) }
     }
     trace("HazeSurfaces.resolveEntries") { resolveEntries(owner.surfaceCoordinates) }
     // A temporarily rejected cluster keeps drawing its portable fallback until the owner restores native.
-    val awaitingNative = native && temporaryFallback && hasNativeCapture
+    val awaitingNative = native && backend.canRecoverSurfaceBudget && hasNativeCapture
     var awaitingTransform: HazeEffectContentTransform? = null
     if (!mixedSelection) {
       inSurface(scope) {
         val runtime = runtimeScope(this)
         // Measure the capture with the material's current transform, which may have changed since.
         if (awaitingNative) {
-          awaitingTransform = with(renderer as HazeEffectRendererBackdrop<Style>) { runtime.backdropMaterialTransform(style) }
+          awaitingTransform = with(HazeEffectRendererBinding.requireBackdropCapability(renderer)) { runtime.backdropMaterialTransform(style) }
         }
         preparedBackdrop = if (native && !awaitingNative) {
           nativePrepared = true
           try {
-            with(renderer as HazeEffectRendererBackdrop<Style>) { runtime.backdropEffect(style) }
+            with(HazeEffectRendererBinding.requireBackdropCapability(renderer)) { runtime.backdropEffect(style) }
               .also { hasNativeCapture = it != null }
           } catch (exception: Exception) {
             HazeLogger.d("HazeEffectSurface", exception) { "Configured native preparation failed" }
@@ -523,7 +526,7 @@ private class ConfiguredSurface<Style>(
 
   private fun recoverBackdrop(runtime: HazeEffectRuntimeDrawScope): HazeEffectBackdrop? = try {
     nativePrepared = true
-    with(renderer as HazeEffectRendererBackdrop<Style>) { runtime.backdropEffect(style) }
+    with(HazeEffectRendererBinding.requireBackdropCapability(renderer)) { runtime.backdropEffect(style) }
       .also { hasNativeCapture = it != null }
   } catch (exception: Exception) {
     HazeLogger.d("HazeEffectSurface", exception) { "Configured native preparation failed" }
@@ -533,9 +536,14 @@ private class ConfiguredSurface<Style>(
 
   override fun usePortableInput(failed: Boolean, temporary: Boolean) {
     if (input !is HazeInput.Backdrop) return
-    val recoverable = temporary && !failed && (temporaryFallback || !backend.usesFallback)
+    val allowRecovery = temporary && !failed && (backend.canRecoverSurfaceBudget || !backend.usesFallback)
     if (failed) backend.fail() else backend.resolve(false)
-    temporaryFallback = recoverable
+    if (allowRecovery) {
+      backend.allowSurfaceBudgetRecovery()
+    } else {
+      backend.discardSurfaceBudgetRecovery()
+    }
+    val recoverable = backend.canRecoverSurfaceBudget
     // A recoverable fallback keeps the renderer for the native frame that follows.
     if (!recoverable) {
       nativeRenderer?.release()
@@ -547,11 +555,11 @@ private class ConfiguredSurface<Style>(
   }
 
   override fun useNativeInput() {
-    if (!temporaryFallback) return
-    temporaryFallback = false
+    if (!backend.canRecoverSurfaceBudget) return
+    backend.discardSurfaceBudgetRecovery()
     recovered = true
     members.forEach { it.useNativeInput() }
-    backend.attach(anchor.node.surfaceNativeEligible())
+    backend.attach(anchor.node.surfaceRelocation.nativeEligible())
   }
 
   fun dispose() {
@@ -575,7 +583,7 @@ private class ConfiguredSurface<Style>(
     failure?.let { throw it }
   }
   override fun completeDraw() {
-    members.forEach { it.node.completeSurfaceDraw() }
+    members.forEach { it.node.surfaceRelocation.completeDraw() }
   }
   override fun onTrimMemory(level: TrimMemoryLevel) {
     renderer.onTrimMemory(level)

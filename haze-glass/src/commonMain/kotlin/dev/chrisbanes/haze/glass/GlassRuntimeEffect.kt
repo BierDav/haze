@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntSize
-import dev.chrisbanes.haze.Bitmask
 import dev.chrisbanes.haze.HazeEffectBackdrop
 import dev.chrisbanes.haze.HazeEffectContentTransform
 import dev.chrisbanes.haze.HazeEffectDrawScope
@@ -122,7 +121,7 @@ private fun ResolvedGlassStyle.hasSameBudgetParams(other: ResolvedGlassStyle): B
     resolvedOptics.refractionStrength == other.resolvedOptics.refractionStrength &&
     resolvedOptics.refractionScalePx == other.resolvedOptics.refractionScalePx &&
     resolvedOptics.refractionHeightPx == other.resolvedOptics.refractionHeightPx &&
-    resolvedOptics.edgeRefractionWidthPx == other.resolvedOptics.edgeRefractionWidthPx &&
+    resolvedOptics.refractionProfile == other.resolvedOptics.refractionProfile &&
     resolvedOptics.refractionDetailIntensity == other.resolvedOptics.refractionDetailIntensity &&
     chromaticAberrationStrength == other.chromaticAberrationStrength &&
     edgeSoftnessPx == other.edgeSoftnessPx &&
@@ -178,6 +177,7 @@ internal class GlassRuntimeEffect() :
   private var attachedContext: HazeEffectLifecycleScope? = null
   private var memberBinding: GlassMemberBinding? = null
   private var surfaceSnapshot: GlassSurfaceSnapshot? = null
+  internal val surfaceSnapshotForTest get() = surfaceSnapshot
   override val alpha: Float get() = surfaceSnapshot?.material?.alpha ?: super.alpha
   internal val memberBindingForTest: GlassMemberBinding? get() = memberBinding
   internal var updateCallsForTest = 0
@@ -185,6 +185,20 @@ internal class GlassRuntimeEffect() :
   /** The container whose surface this cluster runtime draws in, and the cluster's origin there. */
   internal var surfaceOwner: GlassContainerNode? = null
   internal var surfaceOrigin: Offset = Offset.Zero
+
+  private var rimDropRequested = false
+  internal var presentedRimDropped = false
+    private set(value) {
+      if (field == value) return
+      field = value
+      delegate.updatePresentedRim()
+    }
+
+  // Footprints are already prepared. Release the cache before the owner acquires its buffer.
+  internal fun dropPresentedRim() {
+    rimDropRequested = true
+    presentedRimDropped = true
+  }
 
   /**
    * The window (root) bounds in the space this effect draws in, or null when unresolved. A cluster
@@ -218,11 +232,7 @@ internal class GlassRuntimeEffect() :
     val binding = memberBinding ?: return
     val context = attachedContext ?: return
 
-    @Suppress("DEPRECATION")
-    val quality = when (val mode = performanceMode) {
-      is HazePerformanceMode.Fixed -> mode.qualityFraction
-      HazePerformanceMode.Adaptive -> (HazePerformanceMode.Default as HazePerformanceMode.Fixed).qualityFraction
-    }
+    val quality = performanceMode.glassQualityFraction()
     binding.publish(
       this,
       context.surface,
@@ -232,18 +242,18 @@ internal class GlassRuntimeEffect() :
     )
   }
 
-  private fun onRuntimeConfigurationChanged(fields: Int) {
+  private fun onRuntimeConfigurationChanged(fields: Long) {
     markDirty(fields)
     // update() syncs and invalidates once from dirtyTracker after resolving every slot.
     if (isUpdating) return
     val context = attachedContext ?: return
-    if ((fields and GlassDirtyFields.Interaction) != 0) {
+    if ((fields and GlassDirtyFields.Interaction) != 0L) {
       syncInteractionController(context)
     }
-    if ((fields and GlassDirtyFields.LayerBoundsFlags) != 0) {
+    if ((fields and GlassDirtyFields.LayerBoundsFlags) != 0L) {
       context.invalidateLayerBounds()
     }
-    if ((fields and GlassDirtyFields.InvalidateFlags) != 0) {
+    if ((fields and GlassDirtyFields.InvalidateFlags) != 0L) {
       context.invalidateDraw()
     }
   }
@@ -262,6 +272,9 @@ internal class GlassRuntimeEffect() :
 
   internal val currentInteractionSignals: GlassInteractionSignals
     get() = interactionController?.currentSignals ?: IdleInteractionSignals
+
+  internal var delegateSelectionCountForTest = 0
+    private set
 
   private var needsDelegateSelection: Boolean = true
   private var runtimeShaderSupportedForDraw: Boolean? = null
@@ -303,8 +316,8 @@ internal class GlassRuntimeEffect() :
   // update() don't bump it, as that update already handles them (#1408).
   private var dirtyTrackerSignal: Int by mutableIntStateOf(0)
   private var isUpdating: Boolean = false
-  private var updateDirtyFields: Bitmask = Bitmask()
-  internal var dirtyTracker: Bitmask = Bitmask()
+  private var updateDirtyFields: GlassDirtyMask = GlassDirtyMask()
+  internal var dirtyTracker: GlassDirtyMask = GlassDirtyMask()
     private set
 
   private var resolvedStyleCache: ResolvedGlassStyle? = null
@@ -446,6 +459,8 @@ internal class GlassRuntimeEffect() :
     clearPreparedRenderCache()
   }
 
+  override fun dispose() = detach()
+
   private fun scheduleObservedStyleInvalidation() {
     if (geometryInvalidationJob?.isActive == true) return
     val context = attachedContext ?: return
@@ -475,7 +490,7 @@ internal class GlassRuntimeEffect() :
     // An equal binding is the same membership, already handed over by GlassMemberNode.
     if (memberBinding != style.member) memberBinding?.release(this)
     memberBinding = style.member
-    updateDirtyFields = Bitmask()
+    updateDirtyFields = GlassDirtyMask()
     isUpdating = true
     try {
       val snapshot = style.surfaceSnapshot
@@ -513,7 +528,7 @@ internal class GlassRuntimeEffect() :
     if (updateDirtyFields.any(GlassDirtyFields.LayerBoundsFlags)) {
       context.invalidateLayerBounds()
     }
-    if (dirtyTracker.any(GlassDirtyFields.InvalidateFlags)) needsDelegateSelection = true
+    if (dirtyTracker.any(GlassDirtyFields.DelegateSelectionFlags)) needsDelegateSelection = true
     if (updateDirtyFields.any(GlassDirtyFields.InvalidateFlags)) context.invalidateDraw()
   }
 
@@ -535,6 +550,10 @@ internal class GlassRuntimeEffect() :
   }
 
   override fun HazeEffectRuntimeDrawScope.prepareDraw(style: GlassNodeConfiguration) {
+    // Several components can overlap this capture, including ones drawn after us. Restore only
+    // after a whole frame in which none of them needed the space.
+    if (!rimDropRequested) presentedRimDropped = false
+    rimDropRequested = false
     val context = this
     trace(GlassTraceSection.Prepare) {
       attachedContext?.let(::reconcileInteractionCompletion)
@@ -592,10 +611,10 @@ internal class GlassRuntimeEffect() :
         materialTransform = currentMaterialTransform(context.modifierSize),
       )
     } catch (failure: RuntimeShaderRenderEffectException) {
-      if (!delegate.usesRuntimeShader) throw failure
-      recordRuntimeShaderFailure(failure, "Runtime shader backdrop rendering failed; using source fallback")
-      context.invalidateDraw()
-      null
+      if (delegate.usesRuntimeShader) {
+        recordRuntimeShaderFailure(failure, "Runtime shader backdrop rendering failed")
+      }
+      throw failure
     } finally {
       resetDirtyTracker()
     }
@@ -1093,6 +1112,7 @@ internal class GlassRuntimeEffect() :
               blurPlan = if (params.depth > 0f && params.blurRadiusPx > 0f) params.blurEffectKey().plan else null,
               refractionDetailActive = refractionDetailActive,
             ),
+            presentedRimSize = params.presentedRimSize(),
           )
         }
       }
@@ -1250,6 +1270,7 @@ internal class GlassRuntimeEffect() :
     backdrop: Boolean = false,
   ): GlassRenderBudgetDecision {
     val previousBudget = preparedRenderBudget
+    val wasPrepared = preparedRender != null
     val preparation = resolveGlassRenderPreparation(
       context = context,
       runtimeShaderSupported = runtimeShaderSupported,
@@ -1258,8 +1279,10 @@ internal class GlassRuntimeEffect() :
     )
     preparedRenderBudget = preparation.decision
     preparedRender = preparation.prepared
-    // A change between runtime and fallback budgets means the delegate may need replacing.
-    if (previousBudget::class != preparation.decision::class) {
+    if (
+      previousBudget::class != preparation.decision::class ||
+      wasPrepared != (preparedRender != null)
+    ) {
       needsDelegateSelection = true
     }
     if (previousBudget != preparation.decision) {
@@ -1352,6 +1375,7 @@ internal class GlassRuntimeEffect() :
   internal interface Delegate {
     fun attach() = Unit
     fun DrawScope.prepareDraw(context: HazeEffectRuntimeDrawScope) = Unit
+    fun updatePresentedRim() = Unit
     fun onDrawSkipped() = Unit
     fun DrawScope.draw(context: HazeEffectRuntimeDrawScope)
     fun DrawScope.drawForeground(context: HazeEffectRuntimeDrawScope) = Unit
@@ -1376,10 +1400,10 @@ internal class GlassRuntimeEffect() :
   }
 
   internal fun resetDirtyTracker() {
-    dirtyTracker = Bitmask()
+    dirtyTracker = GlassDirtyMask()
   }
 
-  private fun markDirty(fields: Int) {
+  private fun markDirty(fields: Long) {
     if (isUpdating) updateDirtyFields += fields
     val updated = dirtyTracker + fields
     if (updated != dirtyTracker) {
@@ -1387,13 +1411,13 @@ internal class GlassRuntimeEffect() :
       dirtyTrackerVersion++
       if (!isUpdating) dirtyTrackerSignal++
     }
-    if (fields and GlassDirtyFields.StyleResolutionFlags != 0) {
+    if (fields and GlassDirtyFields.StyleResolutionFlags != 0L) {
       resolvedStyleCache = null
     }
-    if (fields and GlassDirtyFields.LayerBoundsFlags != 0) {
+    if (fields and GlassDirtyFields.LayerBoundsFlags != 0L) {
       layerPaddingCacheValid = false
     }
-    if (fields and GlassDirtyFields.ClipDecisionFlags != 0) {
+    if (fields and GlassDirtyFields.ClipDecisionFlags != 0L) {
       shouldClipToNodeBoundsCacheValid = false
     }
   }
@@ -1410,6 +1434,7 @@ internal class GlassRuntimeEffect() :
 
   private fun selectDelegateForDraw() {
     if (needsDelegateSelection) {
+      delegateSelectionCountForTest++
       delegate = updateDelegate()
       needsDelegateSelection = false
     }
@@ -1436,7 +1461,7 @@ internal fun GlassRuntimeEffect.updateDelegate(): GlassRuntimeEffect.Delegate {
         delegate !is RuntimeShaderGlassDelegate ||
           GlassDirtyFields.RuntimeEffectFactory in dirtyTracker
         ) ->
-      RuntimeShaderGlassDelegate(this, runtimeEffectFactory)
+      createRuntimeShaderGlassDelegate(this, runtimeEffectFactory)
     !wantsRuntime && delegate !is FallbackGlassDelegate -> FallbackGlassDelegate(this)
     else -> delegate
   }

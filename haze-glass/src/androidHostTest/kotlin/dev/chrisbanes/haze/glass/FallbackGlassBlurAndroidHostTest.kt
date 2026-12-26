@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -323,15 +322,13 @@ class FallbackGlassBlurAndroidHostTest : ScreenshotTest() {
     assertThat(second.blue).isGreaterThan(second.red)
     if (Build.VERSION.SDK_INT == 31) {
       assertThat(checkNotNull(delegate.filteredInputEffectForTest)).isNotSameInstanceAs(firstEffect)
+    } else {
+      assertThat(checkNotNull(delegate.filteredInputEffectForTest)).isSameInstanceAs(firstEffect)
     }
     val oldLayer = checkNotNull(delegate.filteredInputLayerForTest)
     assertThat(oldLayer.isReleased).isFalse()
-    val retainedInput = delegate.javaClass.getDeclaredField("filteredInput").run {
-      isAccessible = true
-      get(delegate) as FallbackGlassInput
-    }
     val records = delegate.filteredInputRecordCountForTest
-    assertThat(retainedInput.prepareForCapture(IntSize(3000, 3000), groupSize = null)).isFalse()
+    assertThat(delegate.prepareFilteredInputForCaptureForTest(IntSize(3000, 3000), groupSize = null)).isFalse()
     assertThat(oldLayer.isReleased).isTrue()
     assertThat(delegate.filteredInputLayerForTest).isNull()
     assertThat(delegate.filteredInputRecordCountForTest).isEqualTo(records)
@@ -349,12 +346,10 @@ class FallbackGlassBlurAndroidHostTest : ScreenshotTest() {
 
     progressive.value = HazeProgressive.verticalGradient(startIntensity = 0.5f, endIntensity = 0.5f)
     captureRootPixels()
-    val retainedLayers = listOf("source", "filtered").map { name ->
-      retainedInput.javaClass.getDeclaredField(name).run {
-        isAccessible = true
-        checkNotNull(get(retainedInput) as GraphicsLayer?)
-      }
-    }
+    val retainedLayers = listOf(
+      checkNotNull(delegate.filteredInputSourceLayerForTest),
+      checkNotNull(delegate.filteredInputLayerForTest),
+    )
     assertThat(retainedLayers).hasSize(2)
     retainedLayers.forEach { assertThat(it.isReleased).isFalse() }
 
@@ -373,7 +368,8 @@ class FallbackGlassBlurAndroidHostTest : ScreenshotTest() {
   }
 
   @Test
-  fun hardwareFallback_backgroundColourChangeRecreatesInputEffect() = runScreenshotTest(size = Size(400f, 400f)) {
+  @Config(sdk = [32])
+  fun hardwareFallback_backgroundColourChangeReusesInputEffect() = runScreenshotTest(size = Size(400f, 400f)) {
     val state = HazeState()
     val standaloneBackground = mutableStateOf(Color.Blue.copy(alpha = 0.5f))
     val memberBackground = mutableStateOf(Color.Blue.copy(alpha = 0.5f))
@@ -383,6 +379,7 @@ class FallbackGlassBlurAndroidHostTest : ScreenshotTest() {
       shape(RoundedCornerShape(0.dp))
       optics(GlassOptics(blurRadius = OpticalSizeValue.Fixed(4.dp), depth = OpticalSizeValue.Fixed(1f)))
       backgroundColor(background)
+      tint(Color.Transparent)
       specularIntensity(0f)
       edgeSoftness(0.dp)
       edgeShadow(Color.Transparent)
@@ -393,7 +390,7 @@ class FallbackGlassBlurAndroidHostTest : ScreenshotTest() {
     }
     setContent {
       Box(Modifier.pxSize(400, 400).testTag("root").background(Color.White)) {
-        Box(Modifier.pxSize(400, 400).hazeSource(state).background(Color.Red))
+        Box(Modifier.pxSize(400, 400).hazeSource(state).background(Color.Red.copy(alpha = 0.5f)))
         Box(
           Modifier.offset { IntOffset(90, 220) }.pxSize(180, 100).hazeGlass(
             factory = HazeEffectFactory { standalone },
@@ -420,29 +417,68 @@ class FallbackGlassBlurAndroidHostTest : ScreenshotTest() {
         }
       }
     }
-    captureRootPixels()
+    val before = captureRootPixels()
     val standaloneDelegate = standalone.delegate as FallbackGlassDelegate
     val standaloneEffect = checkNotNull(standaloneDelegate.filteredInputEffectForTest)
     standaloneBackground.value = Color.Green.copy(alpha = 0.5f)
-    captureRootPixels()
+    val standalonePixels = captureRootPixels()
     assertThat(standalone.delegate).isSameInstanceAs(standaloneDelegate)
-    // On SDK 31 the per-apply input snapshot already recreates the effect, so only SDK 32 isolates the background key.
-    val keyedOnBackground = Build.VERSION.SDK_INT == 32
-    if (keyedOnBackground) {
-      assertThat(checkNotNull(standaloneDelegate.filteredInputEffectForTest)).isNotSameInstanceAs(standaloneEffect)
-    }
+    assertThat(checkNotNull(standaloneDelegate.filteredInputEffectForTest)).isSameInstanceAs(standaloneEffect)
+    assertThat(standalonePixels[180, 270].green).isGreaterThan(before[180, 270].green)
 
     val owner = checkNotNull(members.first().memberBindingForTest?.node?.container)
     val surface = owner.renderer.runtimeSurfaces.single()
     val mergedDelegate = surface.delegate as FallbackGlassDelegate
     val mergedEffect = checkNotNull(mergedDelegate.filteredInputEffectForTest)
     memberBackground.value = Color.Green.copy(alpha = 0.5f)
-    captureRootPixels()
+    val mergedPixels = captureRootPixels()
     assertThat(owner.renderer.runtimeSurfaces.single()).isSameInstanceAs(surface)
     assertThat(surface.delegate).isSameInstanceAs(mergedDelegate)
-    if (keyedOnBackground) {
-      assertThat(checkNotNull(mergedDelegate.filteredInputEffectForTest)).isNotSameInstanceAs(mergedEffect)
+    assertThat(checkNotNull(mergedDelegate.filteredInputEffectForTest)).isSameInstanceAs(mergedEffect)
+    assertThat(mergedPixels[220, 90].green).isGreaterThan(before[220, 90].green)
+  }
+
+  @Test
+  @Config(sdk = [32])
+  fun hardwareFallback_scrollReusesEffectUntilBlurRadiusOrDepthChanges() = runScreenshotTest(size = Size(300f, 200f)) {
+    val state = HazeState()
+    val x = mutableStateOf(0)
+    val radius = mutableStateOf(4.dp)
+    val depth = mutableStateOf(1f)
+    val effect = GlassRuntimeEffect()
+    setContent {
+      Box(Modifier.pxSize(300, 200).testTag("root")) {
+        Box(Modifier.pxSize(300, 200).hazeSource(state).background(Color.Red))
+        Box(
+          Modifier.offset { IntOffset(x.value, 40) }.pxSize(100, 100).hazeGlass(
+            factory = HazeEffectFactory { effect },
+            input = HazeInput.Sources(state),
+            style = GlassStyle {
+              optics(GlassOptics(blurRadius = OpticalSizeValue.Fixed(radius.value), depth = OpticalSizeValue.Fixed(depth.value)))
+            },
+            performanceMode = null,
+            expandLayerBounds = true,
+            interactionSource = null,
+          ),
+        )
+      }
     }
+
+    captureRootPixels()
+    val delegate = effect.delegate as FallbackGlassDelegate
+    val first = checkNotNull(delegate.filteredInputEffectForTest)
+    x.value = 50
+    captureRootPixels()
+    assertThat(checkNotNull(delegate.filteredInputEffectForTest)).isSameInstanceAs(first)
+
+    radius.value = 8.dp
+    captureRootPixels()
+    val withNewRadius = checkNotNull(delegate.filteredInputEffectForTest)
+    assertThat(withNewRadius).isNotSameInstanceAs(first)
+
+    depth.value = 0.5f
+    captureRootPixels()
+    assertThat(checkNotNull(delegate.filteredInputEffectForTest)).isNotSameInstanceAs(withNewRadius)
   }
 
   @Test

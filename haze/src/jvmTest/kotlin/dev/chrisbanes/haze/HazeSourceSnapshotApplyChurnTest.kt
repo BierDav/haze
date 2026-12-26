@@ -31,7 +31,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNotSameInstanceAs
 import assertk.assertions.isSameInstanceAs
 import dev.chrisbanes.haze.test.ContextTest
-import java.awt.Frame
+import dev.chrisbanes.haze.test.createTestWindow
 import kotlin.test.Test
 import kotlinx.coroutines.Job
 
@@ -177,8 +177,8 @@ class HazeSourceSnapshotApplyChurnTest : ContextTest() {
       waitForIdle()
       fixture.block()
     } finally {
-      (sourceWindow as? Frame)?.dispose()
-      (effectWindow as? Frame)?.dispose()
+      sourceWindow.dispose()
+      effectWindow.dispose()
     }
   }
 }

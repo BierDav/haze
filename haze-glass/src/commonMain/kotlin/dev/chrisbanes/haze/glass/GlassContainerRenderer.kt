@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import dev.chrisbanes.haze.HazeConfiguredEffectSurface
 import dev.chrisbanes.haze.HazeEffectFactory
 import dev.chrisbanes.haze.HazeEffectSurface
@@ -42,9 +41,10 @@ internal class GlassContainerRenderer(private val owner: GlassContainerNode) {
     var bounds: Rect,
     var inputs: List<HazeEffectSurface>,
   )
-  private val slots = mutableMapOf<List<Any>, Slot>()
+  private val slots = mutableMapOf<List<GlassContainerParticipant>, Slot>()
   private var drawn = emptyList<Pair<Rect, GlassRuntimeEffect>>()
   private var reconciledModel: GlassClusterModel? = null
+  private var reconciledGroupChecks = emptyList<() -> Boolean>()
   private var cachedOutput = emptyList<HazeEffectSurface>()
   internal val runtimeSurfaces: List<GlassRuntimeEffect> get() = slots.values.map { it.runtime }
   internal val surfaceCount: Int get() = drawn.size
@@ -52,8 +52,8 @@ internal class GlassContainerRenderer(private val owner: GlassContainerNode) {
 
   fun reconcile(): List<HazeEffectSurface> = trace(GlassTraceSection.ContainerReconcile) {
     val model = owner.model
-    if (model === reconciledModel) return@trace cachedOutput
-    if (reconciledModel != null && reconciledModel === owner.placementPreviousModel &&
+    if (model === reconciledModel && reconciledGroupChecks.all { it() }) return@trace cachedOutput
+    if (reconciledGroupChecks.isEmpty() && reconciledModel != null && reconciledModel === owner.placementPreviousModel &&
       owner.mergeDistancePx.isExactPixel() && slots.values.all {
         it.bounds.isExactPixels() && it.bounds.translate(owner.placementOffset).isExactPixels()
       }
@@ -69,6 +69,13 @@ internal class GlassContainerRenderer(private val owner: GlassContainerNode) {
       return@trace cachedOutput
     }
     val mergeDistance = owner.mergeDistancePx
+    // The model covers membership, geometry and material. Group-sized shape and light reads,
+    // and live member interaction and bindings, can change without a new model.
+    val groupChecks = if (model.surfaces.any { cluster -> cluster.groups.any { it.size > 1 } }) {
+      mutableListOf<() -> Boolean>({ owner.mergeDistancePx == mergeDistance })
+    } else {
+      null
+    }
     val validKeys = model.surfaces.filterNot { it.drawsOwnSurface() }.map { it.slotKey() }.toSet()
     slots.keys.filter { it !in validKeys }.forEach { slots.remove(it)?.handle?.dispose() }
     val output = mutableListOf<HazeEffectSurface>()
@@ -76,6 +83,7 @@ internal class GlassContainerRenderer(private val owner: GlassContainerNode) {
     for (cluster in model.surfaces) {
       val members = cluster.members
       val nodes = cluster.drawingNodes()
+      groupChecks?.let { checks -> nodes.forEach { checks += it.drawInputsCheck() } }
       val inputs = nodes.mapNotNull { it.binding.surface }
       if (inputs.size != nodes.size) continue
       if (cluster.drawsOwnSurface()) {
@@ -88,8 +96,9 @@ internal class GlassContainerRenderer(private val owner: GlassContainerNode) {
       // clipping the member or its outline. A Glass group draws as one member over its own bounds,
       // which a press can grow past its members'.
       val draws = cluster.groups.map { unit ->
-        if (unit.size > 1) GlassGroupDraw(unit, owner.requireDensity()) else GlassMemberDraw(unit.single())
+        if (unit.size > 1) GlassGroupDraw(unit, owner::requireDensity) else GlassMemberDraw(unit.single())
       }
+      groupChecks?.let { checks -> draws.forEach { checks += it.geometryCheck() } }
       val bounds = (
         members.map { it.restDrawRect() } + draws.map { it.drawRectWithOutset() } + cluster.groupRestDrawRects()
         ).union().inflate(mergeDistance)
@@ -142,26 +151,41 @@ internal class GlassContainerRenderer(private val owner: GlassContainerNode) {
     }
     drawn = runtimes
     cachedOutput = output
-    // Group shapes can read state at their combined size only during this draw. Preserve those
-    // observed reads and rebuild their fields even when the container model itself is unchanged.
-    reconciledModel = model.takeIf { it.surfaces.all { cluster -> cluster.groups.all { unit -> unit.size == 1 } } }
+    reconciledGroupChecks = groupChecks.orEmpty()
+    reconciledModel = model
     output
   }
 
-  /** Full-resolution transient native buffer plus actual plans of intersecting surfaces. */
+  /**
+   * Checks the native buffer and intersecting surfaces against the budget. Drops their presented
+   * rims before isolation if the required layers fit only without those caches.
+   */
   fun canComposeNativeSurfaces(bounds: Rect): Boolean {
     val size = IntSize(ceil(bounds.width).toInt(), ceil(bounds.height).toInt())
     if (!size.fitsGlassLayerBudget()) return false
-    var total = size.width.toLong() * size.height.toLong()
+    var required = size.width.toLong() * size.height
+    var optional = 0L
+    val rimOwners = mutableListOf<GlassRuntimeEffect>()
     for ((material, runtime) in drawn) {
       val coordinates = runtime.preparedRender?.params?.coordinates ?: continue
       val capture = Rect(material.topLeft - coordinates.materialOrigin / coordinates.scaleFactor, coordinates.sampleSize / coordinates.scaleFactor)
       if (!capture.overlaps(bounds)) continue
-      val pixels = (runtime.preparedRenderBudget as? GlassRenderBudgetDecision.Runtime)?.plan?.retainedPixelCountOrNull() ?: continue
-      if (pixels > MAX_GLASS_RETAINED_PIXELS - total) return false
-      total += pixels
+      val plan = (runtime.preparedRenderBudget as? GlassRenderBudgetDecision.Runtime)?.plan ?: continue
+      val pixels = plan.retainedPixelCountOrNull() ?: continue
+      val rim = plan.presentedRimSize
+      val rimPixels = if (rim != null) rim.width.toLong() * rim.height else 0L
+      required += pixels - rimPixels
+      if (required > MAX_GLASS_RETAINED_PIXELS) return false
+      if (rim != null) {
+        optional += rimPixels
+        rimOwners += runtime
+      }
     }
-    return total <= MAX_GLASS_RETAINED_PIXELS
+    // Only release caches once we know their space is enough to keep the component native.
+    if (required + optional > MAX_GLASS_RETAINED_PIXELS) {
+      for (runtime in rimOwners) runtime.dropPresentedRim()
+    }
+    return true
   }
 
   fun release() {
@@ -169,10 +193,12 @@ internal class GlassContainerRenderer(private val owner: GlassContainerNode) {
     slots.clear()
     drawn = emptyList()
     reconciledModel = null
+    reconciledGroupChecks = emptyList()
     cachedOutput = emptyList()
   }
   fun releaseMember(member: GlassMemberNode) {
     reconciledModel = null
+    reconciledGroupChecks = emptyList()
     slots.keys.filter { member in it }.forEach { slots.remove(it)?.handle?.dispose() }
   }
 }
@@ -205,16 +231,45 @@ private fun GlassCluster.drawsOwnSurface(): Boolean =
 
 /** Live members whose inputs draw the cluster; a lone fading ghost draws through its borrowed anchor. */
 private fun GlassCluster.drawingNodes(): List<GlassMemberNode> =
-  members.mapNotNull { it.identity as? GlassMemberNode }.ifEmpty { listOf((members.first().identity as GlassMemberGhost).anchor) }
+  members.mapNotNull { it.identity as? GlassMemberNode }.ifEmpty {
+    listOf(
+      when (val identity = members.first().identity) {
+        is GlassMemberNode -> identity
+        is GlassMemberGhost -> identity.anchor
+      },
+    )
+  }
 
 /** A borrowed anchor is part of the key, so its departure disposes the slot. */
-private fun GlassCluster.slotKey(): List<Any> = (members.map { it.identity } + drawingNodes()).distinct()
+private fun GlassCluster.slotKey(): List<GlassContainerParticipant> = (members.map { it.identity } + drawingNodes()).distinct()
+
+private fun GlassMemberNode.drawInputsCheck(): () -> Boolean {
+  val surface = binding.surface
+  val runtime = binding.runtime
+  val state = runtime?.currentInteractionState
+  val lightRadius = runtime?.interactionLightRadiusFraction
+  val maxScale = runtime?.maxInteractionScale
+  val pivot = runtime?.interactionTransformPivot
+  val maxRefraction = binding.maxRefractionMultiplier
+  return {
+    binding.surface === surface && binding.runtime === runtime &&
+      runtime?.currentInteractionState == state && runtime?.interactionLightRadiusFraction == lightRadius &&
+      runtime?.maxInteractionScale == maxScale && runtime?.interactionTransformPivot == pivot &&
+      binding.maxRefractionMultiplier == maxRefraction
+  }
+}
 
 /** One drawn unit of a cluster's field: a lone member, or a Glass group. */
 private interface GlassFieldDraw {
   /** The unit's drawn rect, press transform included. */
   val rect: Rect
   val material: ResolvedGlassStyle
+  val staticLightPosition: Offset
+  fun resolveStaticLightPosition(): Offset
+  fun geometryCheck(): () -> Boolean {
+    return { resolveStaticLightPosition() == staticLightPosition }
+  }
+
   fun drawRectWithOutset(): Rect = rect.inflate(material.drawOutsetPx)
   fun toMergedMember(origin: Offset): GlassMergedMember
 }
@@ -223,6 +278,10 @@ private interface GlassFieldDraw {
 private class GlassMemberDraw(private val member: GlassMemberSnapshot) : GlassFieldDraw {
   override val rect get() = member.rect
   override val material get() = member.material
+
+  override val staticLightPosition = resolveStaticLightPosition()
+
+  override fun resolveStaticLightPosition(): Offset = member.lightAlignment.resolveLightPosition(rect.size, member.key.layoutDirection)
 
   override fun toMergedMember(origin: Offset): GlassMergedMember = with(member) {
     val scaleX = rect.width / layoutRect.width
@@ -240,8 +299,7 @@ private class GlassMemberDraw(private val member: GlassMemberSnapshot) : GlassFi
       interaction = interaction,
       lightPosition = interaction?.position?.takeIf { it.x.isFinite() && it.y.isFinite() }?.let { topLeft + Offset(it.x * scaleX, it.y * scaleY) },
       lightSize = rect.minDimension,
-      lightAlignment = lightAlignment,
-      layoutDirection = key.layoutDirection,
+      staticLight = staticLightPosition,
     )
   }
 }
@@ -256,10 +314,9 @@ private fun glassMergedMember(
   interaction: ResolvedGlassInteraction?,
   lightPosition: Offset?,
   lightSize: Float,
-  lightAlignment: Alignment,
-  layoutDirection: LayoutDirection,
+  staticLight: Offset,
 ): GlassMergedMember {
-  val staticLightPosition = rect.topLeft - origin + lightAlignment.resolveLightPosition(rect.size, layoutDirection)
+  val staticLightPosition = rect.topLeft - origin + staticLight
   val fieldRect = Rect(rect.topLeft - origin, rect.size).withPositiveSize()
   val refractionMultiplier = interaction?.refractionMultiplier ?: 1f
   val whitePointDelta = interaction?.whitePointDelta ?: 0f
@@ -290,7 +347,7 @@ private fun glassMergedMember(
  * as [glassGroupTransform] selects, the same transform clustering measures the group with. Its light
  * and optics come from the scaling member too, else from the first member that has any.
  */
-private class GlassGroupDraw(private val unit: List<GlassMemberSnapshot>, private val density: Density) : GlassFieldDraw {
+private class GlassGroupDraw(private val unit: List<GlassMemberSnapshot>, private val density: () -> Density) : GlassFieldDraw {
   /** A live member's interaction. */
   private class Response(val member: GlassMemberSnapshot, val interaction: ResolvedGlassInteraction) {
     val hasLight = interaction.lightingIntensity != 0f || interaction.refractionMultiplier != 1f || interaction.whitePointDelta != 0f
@@ -307,6 +364,16 @@ private class GlassGroupDraw(private val unit: List<GlassMemberSnapshot>, privat
 
   override val rect = unit.glassGroupRect()
   override val material get() = unit.first().material
+  override val staticLightPosition = resolveStaticLightPosition()
+  private val cornerRadii = resolveCornerRadii()
+
+  // ADR-0013: the first member supplies the group's light, resolved at the group's size.
+  override fun resolveStaticLightPosition(): Offset = unit.first().let { it.lightAlignment.resolveLightPosition(rect.size, it.key.layoutDirection) }
+
+  override fun geometryCheck(): () -> Boolean {
+    val lightCheck = super.geometryCheck()
+    return { lightCheck() && resolveCornerRadii() == cornerRadii }
+  }
 
   /**
    * The density [member] lays out at, which its own `dp` shape is measured in. A ghost uses its
@@ -316,19 +383,18 @@ private class GlassGroupDraw(private val unit: List<GlassMemberSnapshot>, privat
     val node = when (val identity = member.identity) {
       is GlassMemberNode -> identity
       is GlassMemberGhost -> identity.anchor
-      else -> null
     }
-    return node?.takeIf { it.isAttached }?.requireDensity() ?: density
+    return node.takeIf { it.isAttached }?.requireDensity() ?: density()
   }
 
-  override fun toMergedMember(origin: Offset): GlassMergedMember {
+  private fun resolveCornerRadii(): CornerRadii {
     val first = unit.first()
     val radii = first.shape.resolveCornerRadiiPx(layoutRect.size, densityOf(first), first.key.layoutDirection)
     // A retracting first member's ghost stays first, so its corners follow the retract towards the
     // shape of the member that remains, as its tint already does.
     val ghost = first.identity as? GlassMemberGhost
     val remaining = ghost?.let { unit.firstOrNull { member -> member.identity !is GlassMemberGhost } }
-    val groupRadii = if (ghost != null && remaining != null) {
+    return if (ghost != null && remaining != null) {
       lerp(
         from = remaining.shape.resolveCornerRadiiPx(layoutRect.size, densityOf(remaining), remaining.key.layoutDirection),
         to = radii,
@@ -337,6 +403,9 @@ private class GlassGroupDraw(private val unit: List<GlassMemberSnapshot>, privat
     } else {
       radii
     }
+  }
+
+  override fun toMergedMember(origin: Offset): GlassMergedMember {
     val scaleX = rect.width / layoutRect.width
     val scaleY = rect.height / layoutRect.height
     val topLeft = rect.topLeft - origin
@@ -349,14 +418,12 @@ private class GlassGroupDraw(private val unit: List<GlassMemberSnapshot>, privat
       origin = origin,
       rect = rect,
       sampleLayoutRect = sampleLayoutRect,
-      material = first.material,
-      cornerRadii = groupRadii * minOf(scaleX, scaleY),
+      material = material,
+      cornerRadii = cornerRadii * minOf(scaleX, scaleY),
       interaction = lighting?.interaction,
       lightPosition = position,
       lightSize = lighting?.member?.rect?.minDimension ?: 0f,
-      // ADR-0013: the first member supplies the group's light, resolved at the group's size.
-      lightAlignment = first.lightAlignment,
-      layoutDirection = first.key.layoutDirection,
+      staticLight = staticLightPosition,
     )
   }
 }

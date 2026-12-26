@@ -98,8 +98,8 @@ internal class RenderScriptBlurVisualEffectDelegate(
   // Test seam: host tests inject native allocation failures.
   internal var createRenderScriptContext: (RenderScript, IntSize) -> RenderScriptContext = ::RenderScriptContext
 
-  // Test seam: tests compare each presented scale with the capture scale this draw resolves, which
-  // is the scale the capture was recorded at whenever this draw starts an update.
+  // Test seam: tests compare each presented output's scale with the capture scale this draw
+  // resolves, which is the scale used to record any capture this draw starts.
   internal var onPresentForTest: ((presented: ScaleFactor, captured: ScaleFactor) -> Unit)? = null
 
   // Internal so host tests can wait for the update to finish.
@@ -216,9 +216,14 @@ internal class RenderScriptBlurVisualEffectDelegate(
       return
     }
 
-    val outputScale = completedCaptureScale ?: return
-    onPresentForTest?.invoke(outputScale, captureScale)
-    drawPresentation(context, contentLayer, offset, outputScale)
+    val outputScale = completedCaptureScale
+    if (outputScale != null) onPresentForTest?.invoke(outputScale, captureScale)
+    drawPresentation(
+      context = context,
+      output = if (outputScale != null) contentLayer else null,
+      offset = offset,
+      captureScale = outputScale ?: ScaleFactor(1f, 1f),
+    )
   }
 
   internal fun DrawScope.drawPresentation(
@@ -247,14 +252,17 @@ internal class RenderScriptBlurVisualEffectDelegate(
 
       // The blurred output, then the noise on top...
       fun DrawScope.drawOutputAndNoise() {
-        drawScaledContent(
-          offset = -offset,
-          captureScale = captureScale,
-          clip = blurVisualEffect.shouldClipToNodeBounds(),
-        ) {
-          output?.let(::drawLayer)
+        if (output != null) {
+          drawScaledContent(
+            offset = -offset,
+            captureScale = captureScale,
+            clip = blurVisualEffect.shouldClipToNodeBounds(),
+          ) {
+            drawLayer(output)
+          }
         }
 
+        // With Auto compositing, SrcAtop can blend with the backdrop while capture is pending.
         val noiseFactor = blurVisualEffect.noiseFactor
         if (noiseFactor.hasVisibleNoise()) {
           translate(offset = -offset) {
@@ -409,8 +417,11 @@ internal class RenderScriptBlurVisualEffectDelegate(
             true
           } finally {
             // A received buffer means the new Surface's renderer has synced the capture, so the
-            // replaced context can go. Also release it if the write or the wait failed.
-            releaseRetiredRenderScriptContext()
+            // retired context can go; release it on failure too, but only while this update is
+            // current: lifecycle cleanup already released an outdated update's contexts.
+            if (isUpdateCurrent(generationAtStart, retainedOutputGenerationAtStart)) {
+              releaseRetiredRenderScriptContext()
+            }
           }
         }
         // Without output, the capture key stays uncommitted and the next draw retries.
@@ -447,8 +458,11 @@ internal class RenderScriptBlurVisualEffectDelegate(
       } catch (e: RSRuntimeException) {
         // Acquire, allocation, buffer receive or blur failed. Nothing was published, so
         // the capture key stays uncommitted and the next draw retries with a new context.
-        HazeLogger.d(TAG) { "RenderScript update failed: $e. Releasing context." }
-        releaseRenderScriptContext()
+        HazeLogger.d(TAG) { "RenderScript update failed: $e" }
+        // Lifecycle cleanup already released the contexts owned by an outdated update.
+        if (isUpdateCurrent(generationAtStart, retainedOutputGenerationAtStart)) {
+          releaseRenderScriptContext()
+        }
         return@traceAsync
       }
 
@@ -583,26 +597,22 @@ internal class RenderScriptBlurVisualEffectDelegate(
   internal companion object {
     const val TAG = "RenderScriptBlurVisualEffectDelegate"
 
-    // Robolectric 4.17 can create RenderScript, but its Allocation has no input Surface.
-    // Keep host tests on the scrim fallback rather than failing later during the draw.
-    private var isEnabled: Boolean = Build.FINGERPRINT != "robolectric"
-
     fun createOrNull(
       effect: BlurVisualEffect,
       context: HazeEffectRuntimeDrawScope,
     ): RenderScriptBlurVisualEffectDelegate? {
-      if (isEnabled) {
-        return runCatching {
-          RenderScriptBlurVisualEffectDelegate(
-            blurVisualEffect = effect,
-            graphicsContext = context.requireGraphicsContext(),
-            platformContext = context.requirePlatformContext(),
-          )
-        }
-          .onFailure { isEnabled = false }
-          .getOrNull()
-      }
-      return null
+      // Robolectric's RenderScript Allocation has no input Surface.
+      if (Build.FINGERPRINT == "robolectric") return null
+
+      return runCatching {
+        RenderScriptBlurVisualEffectDelegate(
+          blurVisualEffect = effect,
+          graphicsContext = context.requireGraphicsContext(),
+          platformContext = context.requirePlatformContext(),
+        )
+      }.onFailure { failure ->
+        HazeLogger.d(TAG, failure) { "Could not create the RenderScript blur delegate. Falling back to a scrim" }
+      }.getOrNull()
     }
   }
 

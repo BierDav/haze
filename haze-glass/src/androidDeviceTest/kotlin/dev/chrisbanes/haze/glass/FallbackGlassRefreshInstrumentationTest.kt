@@ -53,7 +53,7 @@ import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 
-@SdkSuppress(minSdkVersion = 31, maxSdkVersion = 31)
+@SdkSuppress(minSdkVersion = 31, maxSdkVersion = 32)
 class FallbackGlassRefreshInstrumentationTest {
   @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
   private val pattern = mutableIntStateOf(0)
@@ -347,10 +347,7 @@ class FallbackGlassRefreshInstrumentationTest {
             val mergedDelegate = runtime.delegate as FallbackGlassDelegate
             assertThat(mergedDelegate.filteredInputRecordCountForTest).isGreaterThan(0)
             assertThat(mergedDelegate.filteredInputEffectForTest).isNotNull()
-            val snapshot = runtime.javaClass.getDeclaredField("surfaceSnapshot").run {
-              isAccessible = true
-              get(runtime) as GlassSurfaceSnapshot
-            }
+            val snapshot = checkNotNull(runtime.surfaceSnapshotForTest)
             assertThat(snapshot.key.optics).isEqualTo(firstEffect.optics)
             val left = pixels.at(60, 65)
             val overlap = pixels.at(140, 65)

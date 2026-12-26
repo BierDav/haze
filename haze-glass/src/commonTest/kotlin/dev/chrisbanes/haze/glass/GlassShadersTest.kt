@@ -7,6 +7,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.doesNotContain
@@ -18,6 +20,18 @@ import dev.chrisbanes.haze.RuntimeShaderUniformProvider
 import kotlin.test.Test
 
 class GlassShadersTest {
+
+  @Test
+  fun mergedShaders_guardPressTransformDenominators() {
+    val fused = GlassShaders.buildFused(merged = true)
+    val optical = GlassShaders.buildOptical(merged = true)
+
+    for (shader in listOf(fused, optical)) {
+      assertThat(shader).contains("max(memberLayoutRects[i].zw, vec2(1e-12))")
+      assertThat(shader).contains("max(rect.zw / size, vec2(1e-12))")
+    }
+    assertThat(fused).contains("layoutRect.zw / max(rect.zw, vec2(1e-12))")
+  }
 
   @Test
   fun fresnel_clampsDotBeforePow() {
@@ -102,7 +116,7 @@ class GlassShadersTest {
       GlassShaders.buildRefractionDetail(merged = true),
     ).forEach { shader ->
       assertThat(shader).doesNotContain("vec2 gradient = edgeRefractionGradient(")
-      assertThat(shader).contains("gradient = shapeRefractionGradient(localCoord);")
+      assertThat(shader).contains("gradient = sharedShapeGradient(localCoord, fieldGradient);")
       assertThat(shader).contains("} else {\n          gradient = edgeRefractionGradient(localCoord, size, radii);")
     }
     assertThat(GlassShaders.buildOptical()).contains("vec2 gradient = edgeRefractionGradient(localCoord, size, radii);")
@@ -690,6 +704,40 @@ class GlassShadersTest {
   }
 
   @Test
+  fun opticalAndDetailUniforms_preserveProfileAndAberrationValues() {
+    val size = Size(320f, 240f)
+    val style = resolveGlassStyle(GlassRuntimeEffect(), size, Density(1f), LayoutDirection.Ltr)
+    val params = buildGlassRenderParams(style, GlassCoordinates(size, Offset.Zero, size, 1f))
+    val surfaceProfiles = SurfaceProfile.entries.zip(listOf(0f, 1f, 2f, 3f))
+    val aberrationModes = ChromaticAberrationMode.entries.zip(listOf(0f, 1f))
+    val refractionProfiles = listOf(
+      ResolvedRefractionProfile.Surface to -1f,
+      ResolvedRefractionProfile.Edge(24f) to 24f,
+      ResolvedRefractionProfile.Edge(0f) to 0f,
+    )
+
+    for ((surfaceProfile, expectedSurface) in surfaceProfiles) {
+      for ((aberrationMode, expectedAberration) in aberrationModes) {
+        for ((refractionProfile, expectedWidth) in refractionProfiles) {
+          val configured = params.copy(
+            surfaceProfile = surfaceProfile,
+            chromaticAberrationMode = aberrationMode,
+            refractionProfile = refractionProfile,
+          )
+          val optical = RecordingUniformProvider().apply { setOpticalUniforms(configured.opticalEffectKey()) }
+          val detail = RecordingUniformProvider().apply { setRefractionDetailUniforms(configured.refractionDetailEffectKey()) }
+
+          assertThat(optical.values["chromaticAberrationMode"]).isEqualTo(listOf(expectedAberration))
+          for (uniforms in listOf(optical, detail)) {
+            assertThat(uniforms.values["surfaceProfile"]).isEqualTo(listOf(expectedSurface))
+            assertThat(uniforms.values["edgeRefractionWidth"]).isEqualTo(listOf(expectedWidth))
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   fun refractionDetailUniforms_bindOnlyTheShaderContract() {
     val uniforms = RecordingUniformProvider()
     uniforms.setRefractionDetailUniforms(
@@ -702,7 +750,7 @@ class GlassShadersTest {
         refractionFoldStrength = 0f,
         refractionHeightPx = 20f,
         refractionScalePx = 18f,
-        surfaceProfile = 2f,
+        surfaceProfile = SurfaceProfile.Concave,
         edgeSoftnessPx = 4f,
         cornerRadii = CornerRadii(1f, 2f, 3f, 4f),
         detailWidthPx = 8f,
@@ -745,7 +793,7 @@ class GlassShadersTest {
         refractionFoldStrength = 0f,
         refractionHeightPx = 20f,
         refractionScalePx = 18f,
-        surfaceProfile = 2f,
+        surfaceProfile = SurfaceProfile.Concave,
         edgeSoftnessPx = 4f,
         cornerRadii = CornerRadii(10f, 10f, 10f, 10f, 1f, 1f, 0f, 0f),
         detailWidthPx = 8f,

@@ -18,18 +18,30 @@ kotlin {
   addDefaultHazeTargets(project)
 
   sourceSets {
+    val javaMain = create("javaMain") {
+      dependsOn(commonMain.get())
+    }
+
     commonMain {
       dependencies {
         implementation(libs.compose.runtime)
+        implementation(libs.compose.foundation)
+        api(libs.compose.ui)
       }
     }
 
     androidMain {
+      dependsOn(javaMain)
       dependencies {
         implementation(libs.androidx.test.ext.junit)
         implementation(libs.androidx.compose.ui.test.manifest)
         api(libs.robolectric)
+        implementation(libs.assertk)
       }
+    }
+
+    jvmMain {
+      dependsOn(javaMain)
     }
   }
 }
