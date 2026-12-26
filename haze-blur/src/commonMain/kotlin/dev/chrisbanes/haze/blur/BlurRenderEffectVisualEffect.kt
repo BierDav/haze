@@ -26,7 +26,6 @@ import dev.chrisbanes.haze.HazeEffectRuntimeDrawScope
 import dev.chrisbanes.haze.HazeLogger
 import dev.chrisbanes.haze.HazeProgressive as RootHazeProgressive
 import dev.chrisbanes.haze.InternalHazeApi
-import dev.chrisbanes.haze.Poko
 import dev.chrisbanes.haze.RuntimeShaderRenderEffectException
 import dev.chrisbanes.haze.TrimMemoryLevel
 import dev.chrisbanes.haze.createScaledContentLayer
@@ -293,7 +292,6 @@ internal class RenderEffectBlurVisualEffectDelegate(
     val layer = RetainedGraphicsLayer()
   }
 
-  @Poko
   private data class InputCaptureKey(
     val inputSnapshot: HazeEffectInputSnapshot?,
     val scaleFactor: Float,
