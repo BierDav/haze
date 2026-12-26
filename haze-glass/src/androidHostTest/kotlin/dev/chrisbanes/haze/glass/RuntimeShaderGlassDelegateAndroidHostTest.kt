@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.AndroidComposeUiTest
@@ -123,7 +122,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       }
       waitForIdle()
       onNodeWithTag("canvas-transition").captureToImage()
-      val delegate = effect.delegate as RuntimeShaderGlassDelegate
+      val delegate = effect.delegate as FusedGlassDelegate
       val rim = checkNotNull(delegate.layers.rim)
       assertThat(rim.renderEffect).isNull()
 
@@ -160,7 +159,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       fun assertFrame(expectedCorners: GlassCornerShader) {
         waitForIdle()
         val pixels = onNodeWithTag("variant").captureToImage().toPixelMap()
-        val delegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
+        val delegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
         assertThat(delegate.fusedInputKey?.cornerShader).isEqualTo(expectedCorners)
         assertThat(pixels[pixels.width / 2, pixels.height / 2].alpha).isGreaterThan(0.5f)
       }
@@ -196,8 +195,8 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       fun assertFrame(expectCircularOptics: Boolean) {
         waitForIdle()
         val pixels = onNodeWithTag("optics").captureToImage().toPixelMap()
-        val delegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
-        assertThat(delegate.fusedInputKey?.cornerShader?.isContinuous).isEqualTo(true)
+        val delegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
+        assertThat(delegate.fusedInputKey?.cornerShader?.isContinuous).isNotNull().isTrue()
         assertThat(delegate.fusedInputKey?.circularOptics).isEqualTo(expectCircularOptics)
         assertThat(pixels[pixels.width / 2, pixels.height / 2].alpha).isGreaterThan(0.5f)
       }
@@ -215,7 +214,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       setContent { RuntimeGlassTestContent(effect) }
       waitForIdle()
       drawFrame()
-      val runtimeDelegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
+      val runtimeDelegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
       assertThat(effect.lastDrawDelegateForTest).isSameInstanceAs(runtimeDelegate)
 
       runOnIdle {
@@ -269,7 +268,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
 
       val runtime = runtime(configuration)
       val context = checkNotNull(runtime.attachedContextForTest)
-      assertThat(runtime.delegate).isInstanceOf<RuntimeShaderGlassDelegate>()
+      assertThat(runtime.delegate).isInstanceOf<FusedGlassDelegate>()
       assertThat(runtime.delegate).isNotSameInstanceAs(configuration)
       assertThat(runtime).isSameInstanceAs(configuration)
       assertThat(configuration.canDrawRetainedOutput()).isTrue()
@@ -306,9 +305,6 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       assertThat(delegate.layers.hasDepthMixed).isFalse()
       assertThat(delegate.layers.hasBlurHorizontal).isFalse()
       assertThat(delegate.layers.hasBlurred).isFalse()
-      assertThat(delegate.blurHorizontalShader).isNull()
-      assertThat(delegate.blurVerticalShader).isNull()
-      assertThat(delegate.opticalShader).isNull()
       assertThat(delegate.refractionDetailShader).isNotNull()
     }
 
@@ -389,7 +385,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       drawFrame()
 
       val delegates = effects.map { effect ->
-        checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       }
       delegates.forEach { delegate ->
         assertThat(delegate.fusedShader).isNotNull()
@@ -432,7 +428,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
 
-      val delegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
       val render = checkNotNull(effect.preparedRender)
       assertThat(render.layerBlurFactor, "layer blur factor").isGreaterThan(0f)
       assertThat(delegate.layers.hasBlurred).isTrue()
@@ -471,7 +467,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
 
-      val delegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
       val render = checkNotNull(effect.preparedRender)
       assertThat(render.layerBlurFactor, "layer blur factor").isGreaterThan(0f)
       val blurred = checkNotNull(delegate.layers.blurred)
@@ -524,7 +520,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
 
-      val delegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
       val render = checkNotNull(effect.preparedRender)
       assertThat(render.layerBlurFactor, "layer blur factor").isGreaterThan(0f)
       val opticalRecords = delegate.opticalRecordCount
@@ -595,7 +591,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       drawFrame()
 
       val delegates = effects.map { effect ->
-        checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       }
       delegates.forEach { delegate ->
         assertThat(delegate.fusedShader).isNotNull()
@@ -619,7 +615,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
       val firstDelegate =
-        checkNotNull(runtime(effects.first()).delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(runtime(effects.first()).delegate as? FusedGlassDelegate)
       val sourceLayer = checkNotNull(firstDelegate.layers.source)
       val fusedLayer = checkNotNull(firstDelegate.layers.optical)
       val dedicatedPixels = captureRegionPixels(
@@ -693,7 +689,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       }
       waitForIdle()
       drawFrame()
-      val delegate = checkNotNull(runtime(resizedEffect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(resizedEffect).delegate as? FusedGlassDelegate)
       val fusedShader = checkNotNull(delegate.fusedShader)
       val active = listOfNotNull(delegate.layers.source, delegate.layers.optical, delegate.layers.rim, delegate.layers.groupAlpha.layer)
       active.forEach { it.outline.bounds }
@@ -746,7 +742,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
       val initialRuntime = runtime(effect)
-      val delegate = checkNotNull(initialRuntime.delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(initialRuntime.delegate as? FusedGlassDelegate)
       val fusedShader = checkNotNull(delegate.fusedShader)
       val detailShader = checkNotNull(delegate.refractionDetailShader)
       val rimShader = checkNotNull(delegate.rimShader)
@@ -760,7 +756,6 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
 
       assertThat(delegate.layers.hasSource).isFalse()
       assertThat(delegate.fusedShader).isNull()
-      assertThat(delegate.opticalShader).isNull()
       assertThat(delegate.refractionDetailShader).isNull()
       assertThat(delegate.rimShader).isNull()
       assertThat(delegate.rimBrushProvider).isNull()
@@ -781,11 +776,10 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
 
       val reattachedRuntime = runtime(effect)
       val reattachedDelegate =
-        checkNotNull(reattachedRuntime.delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(reattachedRuntime.delegate as? FusedGlassDelegate)
       assertThat(reattachedRuntime).isSameInstanceAs(initialRuntime)
       assertThat(reattachedDelegate).isSameInstanceAs(delegate)
       assertThat(reattachedDelegate.fusedShader).isNotSameInstanceAs(fusedShader)
-      assertThat(reattachedDelegate.opticalShader).isNull()
       assertThat(reattachedDelegate.refractionDetailShader).isNotSameInstanceAs(detailShader)
       assertThat(reattachedDelegate.rimShader).isNotSameInstanceAs(rimShader)
       assertThat(reattachedDelegate.rimBrushProvider).isNotSameInstanceAs(rimBrushProvider)
@@ -821,7 +815,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       drawFrame()
 
       val initialDelegate =
-        checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       val fusedShader = checkNotNull(initialDelegate.fusedShader)
       val detailShader = checkNotNull(initialDelegate.refractionDetailShader)
       val rimShader = checkNotNull(initialDelegate.rimShader)
@@ -838,7 +832,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       drawFrame()
 
       val reattachedDelegate =
-        checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       assertThat(reattachedDelegate).isSameInstanceAs(initialDelegate)
       assertThat(reattachedDelegate.fusedShader).isNotSameInstanceAs(fusedShader)
       assertThat(reattachedDelegate.refractionDetailShader).isNotSameInstanceAs(detailShader)
@@ -856,7 +850,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       drawFrame()
 
       val initialDelegate =
-        checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       val initialFusedShader = checkNotNull(initialDelegate.fusedShader)
 
       attached.value = false
@@ -871,7 +865,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       drawFrame()
 
       val reattachedDelegate =
-        checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+        checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       assertThat(reattachedDelegate).isNotSameInstanceAs(initialDelegate)
       assertThat(initialDelegate.fusedShader).isNull()
       assertThat(reattachedDelegate.fusedShader).isNotSameInstanceAs(initialFusedShader)
@@ -887,7 +881,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
       val runtime = runtime(effect)
-      val originalDelegate = checkNotNull(runtime.delegate as? RuntimeShaderGlassDelegate)
+      val originalDelegate = checkNotNull(runtime.delegate as? FusedGlassDelegate)
       assertThat(originalDelegate.fusedShader).isNotNull()
 
       effect.runtimeEffectFactory = GlassRuntimeEffectFactory { create -> create() }
@@ -906,7 +900,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       setContent { RuntimeGlassTestContent(effect, style = style.value) }
       waitForIdle()
       drawFrame()
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate) {
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate) {
         val context = runtime(effect).attachedContextForTest
         "Expected runtime delegate; budget=${runtime(effect).preparedRenderBudget}, " +
           "prepared=${runtime(effect).preparedRender}, runtimeSupported=${isRuntimeShaderGlassSupported()}, " +
@@ -922,7 +916,6 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       assertThat(delegate.fusedShader).isSameInstanceAs(fusedShader)
       assertThat(delegate.layers.source?.renderEffect).isNull()
       assertThat(delegate.layers.optical?.renderEffect).isNotSameInstanceAs(fusedEffect)
-      assertThat(delegate.opticalShader).isNull()
 
       val rimShader = delegate.rimShader
       val rimEffect = delegate.rimEffect
@@ -978,7 +971,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
     }
     waitForIdle()
     capturePixels()
-    val delegate = effect.delegate as RuntimeShaderGlassDelegate
+    val delegate = effect.delegate as FusedGlassDelegate
     val rim = checkNotNull(delegate.layers.rim)
     rim.outline.bounds
     for (target in listOf(160, 100, 160)) {
@@ -1042,7 +1035,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
         val pixels = onNodeWithTag("direct-glass")
           .captureToImage()
           .toPixelMap()
-        val delegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
+        val delegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
         assertThat(delegate.layers.source).isNull()
         assertThat(delegate.layers.optical).isNull()
         return FloatArray(pixels.width * pixels.height) { index ->
@@ -1051,7 +1044,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       }
 
       val initialPixels = capturePixels()
-      val delegate = checkNotNull(effect.delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(effect.delegate as? FusedGlassDelegate)
       val firstCount = delegate.rimRecordCount
       val firstRimLayer = checkNotNull(delegate.layers.rim)
       assertThat(firstCount).isGreaterThan(0)
@@ -1146,7 +1139,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
 
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       val fusedShader = checkNotNull(delegate.fusedShader)
       val detailShader = checkNotNull(delegate.refractionDetailShader)
 
@@ -1191,7 +1184,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       runtime(effect).setPressedForTest(Offset(60f, 60f))
       waitForIdle()
       drawFrame()
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       assertThat(runtime(effect).currentInteractionState.hasLighting).isTrue()
       assertThat(delegate.layers.interactionLighting).isNotNull()
       assertThat(delegate.layers.interactionLighting?.renderEffect).isNotNull()
@@ -1209,7 +1202,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
 
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       assertThat(checkNotNull(delegate.layers.groupAlpha.layer).alpha).isEqualTo(0.5f)
       assertThat(checkNotNull(delegate.layers.interactionLighting).alpha).isEqualTo(0.5f)
     }
@@ -1226,7 +1219,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       waitForIdle()
       drawFrame()
 
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       val source = checkNotNull(delegate.layers.source)
       val optical = checkNotNull(delegate.layers.optical)
       val fusedShader = checkNotNull(delegate.fusedShader)
@@ -1260,7 +1253,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       drawFrame()
       mainClock.autoAdvance = false
 
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
       val source = checkNotNull(delegate.layers.source)
       val optical = checkNotNull(delegate.layers.optical)
       assertThat(delegate.fusedShader).isNotNull()
@@ -1348,7 +1341,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       setContent { RuntimeGlassTestContent(effect, style = style.value) }
       waitForIdle()
       drawFrame()
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
 
       val fusedShader = checkNotNull(delegate.fusedShader)
       val fusedEffect = checkNotNull(delegate.layers.optical?.renderEffect)
@@ -1379,7 +1372,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       setContent { RuntimeGlassTestContent(effect, style = style.value) }
       waitForIdle()
       drawFrame()
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
 
       val fusedShader = checkNotNull(delegate.fusedShader)
       val fusedEffect = checkNotNull(delegate.layers.optical?.renderEffect)
@@ -1407,7 +1400,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
       setContent { RuntimeGlassTestContent(effect, style = style.value) }
       waitForIdle()
       drawFrame()
-      val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+      val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
 
       val fusedShader = checkNotNull(delegate.fusedShader)
       val fusedEffect = checkNotNull(delegate.layers.optical?.renderEffect)
@@ -1735,7 +1728,7 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
     scope.testScheduler.runCurrent()
     waitForIdle()
     drawFrame()
-    val delegate = effect.delegate as RuntimeShaderGlassDelegate
+    val delegate = effect.delegate as FusedGlassDelegate
     fun assertGraph() {
       assertThat(delegate.layers.source).isNotNull()
       assertThat(delegate.layers.optical).isNotNull()
@@ -1846,13 +1839,13 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
 
   private fun assertFusedRenderer(
     effect: GlassRuntimeEffect,
-    assertions: (RuntimeShaderGlassDelegate) -> Unit,
+    assertions: (FusedGlassDelegate) -> Unit,
   ) = runAndroidComposeUiTest<ComponentActivity> {
     setContent { RuntimeGlassTestContent(effect) }
     waitForIdle()
     drawFrame()
 
-    val delegate = checkNotNull(runtime(effect).delegate as? RuntimeShaderGlassDelegate)
+    val delegate = checkNotNull(runtime(effect).delegate as? FusedGlassDelegate)
     assertThat(delegate.fusedShader).isNotNull()
     assertThat(delegate.layers.source?.renderEffect).isNull()
     assertThat(delegate.layers.optical?.renderEffect).isNotNull()
@@ -1897,18 +1890,6 @@ class RuntimeShaderGlassDelegateAndroidHostTest : ContextTest() {
     waitForIdle()
     drawFrame()
   }
-
-  private fun RuntimeShaderGlassDelegate.interactionShaderHandle(fieldName: String): Any =
-    checkNotNull(interactionField(fieldName))
-
-  private fun RuntimeShaderGlassDelegate.interactionField(fieldName: String): Any? {
-    val field = RuntimeShaderGlassDelegate::class.java.getDeclaredField(fieldName)
-    field.isAccessible = true
-    return field.get(this)
-  }
-
-  private fun RuntimeShaderGlassDelegate.recordedInteractionLayer(fieldName: String): GraphicsLayer? =
-    interactionField(fieldName) as? GraphicsLayer
 }
 
 private class FixedGlassRuntimeFactory(
@@ -1929,7 +1910,7 @@ private class StableContentGlassRuntimeRenderer(
   override fun HazeEffectDrawScope.draw(style: GlassNodeConfiguration) {
     with(effect) { draw(style) }
     val context = this as HazeEffectRuntimeDrawScope
-    val delegate = effect.delegate as RuntimeShaderGlassDelegate
+    val delegate = effect.delegate as FusedGlassDelegate
     val input = checkNotNull(context.inputSnapshot)
     val recorded = delegate.stageRecordCounts
     repeat(2) {

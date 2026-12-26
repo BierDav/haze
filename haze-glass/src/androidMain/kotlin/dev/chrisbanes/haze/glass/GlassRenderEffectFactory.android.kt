@@ -56,6 +56,9 @@ internal actual fun createGlassDepthInputRenderEffect(
 
 internal actual val supportsFusedGlassRenderEffect: Boolean = true
 
+// HWUI keeps a RenderNode's compositing layer until its display list changes.
+internal actual val retainsOffscreenGlassLayers: Boolean = true
+
 internal actual fun DrawScope.supportsGlassRimBrush(): Boolean =
   drawContext.canvas.nativeCanvas.isHardwareAccelerated
 
@@ -139,7 +142,7 @@ private object GlassDirectDrawPrograms {
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class GlassRimUniformProvider(private val shader: RuntimeShader) : RuntimeShaderUniformProvider {
+internal class GlassRimUniformProvider(private val shader: RuntimeShader) : RuntimeShaderUniformProvider {
   override fun setColorUniform(name: String, color: Color) = shader.setColorUniform(name, color.toAndroidColorLong())
 
   override fun setFloatUniform(name: String, value: Float) = shader.setFloatUniform(name, value)

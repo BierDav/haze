@@ -1,6 +1,8 @@
 // Copyright 2025, Christopher Banes and the Haze project contributors
 // SPDX-License-Identifier: Apache-2.0
 
+@file:OptIn(InternalHazeApi::class)
+
 package dev.chrisbanes.haze.blur
 
 import androidx.compose.ui.geometry.Offset
@@ -32,7 +34,7 @@ import dev.chrisbanes.haze.drawScaledContent
 import dev.chrisbanes.haze.scaledContentScale
 import kotlin.math.ceil
 
-@OptIn(ExperimentalHazeApi::class, InternalHazeApi::class)
+@OptIn(ExperimentalHazeApi::class)
 internal class RenderEffectBlurVisualEffectDelegate(
   val blurVisualEffect: BlurVisualEffect,
 ) : BlurVisualEffect.Delegate {
@@ -54,6 +56,10 @@ internal class RenderEffectBlurVisualEffectDelegate(
   private var graphicsContext: GraphicsContext? = null
   private var retainedOutputAvailable: Boolean = false
   private var inputCaptureKey: InputCaptureKey? = null
+
+  internal val retainedOutputAvailableForTest get() = retainedOutputAvailable
+  internal val lastScaledLayerSizeForTest get() = lastScaledLayerSize
+  internal val graphicsContextForTest get() = graphicsContext
 
   override fun DrawScope.draw(context: HazeEffectRuntimeDrawScope) {
     if (blurVisualEffect.alpha == 0f) return

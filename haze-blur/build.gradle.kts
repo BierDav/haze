@@ -79,6 +79,9 @@ kotlin {
         implementation(libs.androidx.compose.ui.test.junit4)
         implementation(libs.compose.foundation)
         implementation(libs.compose.material3)
+        implementation(libs.skiko.awt)
+        // Bundle macOS and Linux natives without selecting an OS or architecture in the build.
+        runtimeOnly(libs.skiko.awt.runtime.all)
       }
     }
 
@@ -102,9 +105,10 @@ kotlin {
     }
   }
 
-  compilerOptions {
-    optIn.add("dev.chrisbanes.haze.ExperimentalHazeApi")
-    optIn.add("dev.chrisbanes.haze.InternalHazeApi")
+  // Main sources opt in file by file; tests use the experimental and internal APIs freely.
+  sourceSets.matching { it.name.endsWith("Test") }.configureEach {
+    languageSettings.optIn("dev.chrisbanes.haze.ExperimentalHazeApi")
+    languageSettings.optIn("dev.chrisbanes.haze.InternalHazeApi")
   }
 }
 

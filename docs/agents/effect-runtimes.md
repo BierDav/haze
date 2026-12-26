@@ -4,6 +4,16 @@ When authoring or modifying built-in effect runtimes (for example, `BlurVisualEf
 internal Glass runtime), follow these conventions:
 
 - Annotate the class with `@Stable` for Compose skippability.
+- Generate JVM stability reports for the Blur and Glass runtimes.
+
+  ```sh
+  ./gradlew :haze-blur:compileKotlinJvm :haze-glass:compileKotlinJvm \
+    -Phaze.composeCompilerReports=true --no-scan
+  ```
+
+  Read the class reports in `haze-blur/build/compose-compiler/` and
+  `haze-glass/build/compose-compiler/`. Run one compilation per module because report filenames
+  are shared within each module.
 - Use a `needsDelegateSelection` flag to defer delegate creation from `update()` to `draw()`,
   avoiding work on frames where no draw occurs.
 - Expose a `Local*Style` composition local (e.g., `LocalGlassStyle`). Add a matching
@@ -24,3 +34,13 @@ internal Glass runtime), follow these conventions:
   property it uses on every draw, because a retained layer keeps what the previous draw set. It
   releases the layer when a draw stops using it and on detach, trim memory (`MODERATE` and above)
   and retained-output clears.
+- Inside `GraphicsLayer.record { }`, `DrawScope.size` is the recording's size, not the node's.
+  `drawScaledContent(offset, scaledSize)` derives its scale from `size`, so replaying a surface
+  that is not pixel-aligned into a recording whose size differs from the node's stretches it.
+  Record through `inset(...)` to restore the node's origin and size, as the retained Glass rim
+  does.
+- In Robolectric host tests, `captureRootPixels()` draws on a canvas that is not hardware
+  accelerated. `supportsGlassRimBrush()` is then false on Android, so a capture switches the rim
+  to its `RenderEffect` path and cannot observe directly drawn rim pixels. Robolectric's SDK 35
+  runtime also draws no further hardware frame after a capture; SDK 37 does. Check direct-draw
+  pixels on a device.

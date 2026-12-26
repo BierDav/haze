@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 androidx-activity = "1.13.0"
-androidx-benchmark = "1.6.0-alpha02"
+androidx-benchmark = "1.6.0-alpha03"
 androidx-camera = "1.7.0"
 androidx-collection = "1.7.0"
 androidx-lifecycle = "2.11.0"
@@ -9,21 +9,24 @@ androidx-media3 = "1.11.1"
 androidx-test-ext-junit = "1.3.0"
 assertk = "0.28.1"
 coil = "3.6.3"
-compose-multiplatform = "1.12.2"
+compose-multiplatform = "1.13.0"
 # Material3 does not publish every Compose Multiplatform version.
-compose-material3 = "1.9.0"
+compose-material3 = "1.13.0"
 compose-material3-adaptive = "1.3.0"
 compose-navigation3 = "1.2.0"
+compose-screenshot = "0.0.1-alpha16"
 kotlinx-coroutines-swing = "1.11.0"
 ktlint = "1.0.1"
 kotlin = "2.4.21"
 ktor = "3.6.2"
-jetpack-compose = "1.12.1"
+jetpack-compose = "1.13.1"
 kamera = "1.2"
 metalava = "0.5.1"
 navigation-compose = "2.10.0"
 robolectric = "4.18.1"
-roborazzi = "1.80.0"
+roborazzi = "1.81.0"
+# When bumping Compose Multiplatform, match its resolved Skiko version. :haze-utils:checkSkikoVersion enforces this.
+skiko = "0.156.1"
 spotless = "8.12.0"
 leakcanary = "2.14"
 
@@ -36,7 +39,8 @@ baselineprofile = { id = "androidx.baselineprofile", version.ref = "androidx-ben
 cacheFixPlugin = { id = "org.gradle.android.cache-fix", version = "3.0.3" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
-dokka = { id = "org.jetbrains.dokka", version = "2.3.0" }
+compose-screenshot = { id = "com.android.compose.screenshot", version.ref = "compose-screenshot" }
+dokka = { id = "org.jetbrains.dokka", version = "2.3.1" }
 metalava = { id = "me.tylerbwong.gradle.metalava", version.ref = "metalava" }
 poko = { id = "dev.drewhamilton.poko", version = "0.23.2" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
@@ -80,6 +84,7 @@ compose-material3-adaptive-layout = { module = "org.jetbrains.compose.material3.
 compose-material3-adaptive-navigation = { module = "org.jetbrains.compose.material3.adaptive:adaptive-navigation", version.ref = "compose-material3-adaptive" }
 compose-navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "compose-navigation3" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-screenshot-validation = { module = "com.android.tools.screenshot:screenshot-validation-api", version.ref = "compose-screenshot" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
 compose-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "compose-multiplatform" }
@@ -103,12 +108,18 @@ roborazzi-core = { module = "io.github.takahirom.roborazzi:roborazzi-core", vers
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-compose-desktop = { module = "io.github.takahirom.roborazzi:roborazzi-compose-desktop", version.ref = "roborazzi" }
 roborazzi-junit = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
+
+skiko-awt = { module = "org.jetbrains.skiko:skiko-awt", version.ref = "skiko" }
+skiko-awt-runtime-all = { module = "org.jetbrains.skiko:skiko-awt-runtime-all", version.ref = "skiko" }
+
 webp-imageio = "io.github.darkxanter:webp-imageio:0.3.3"
 
 leakcanary = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
 
 # Build logic dependencies
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+kotlin-compilerEmbeddable = { module = "org.jetbrains.kotlin:kotlin-compiler-embeddable", version.ref = "kotlin" }
+kotlin-composeCompilerGradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 spotless-gradlePlugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
 compose-gradlePlugin = { module = "org.jetbrains.compose:compose-gradle-plugin", version.ref = "compose-multiplatform" }

@@ -24,6 +24,7 @@ internal enum class GlassRetainedLayerKind {
   RefractionDetailCoverage,
   RefractionComposite,
   Rim,
+  PresentedRim,
   InteractionOptical,
   InteractionDetail,
   InteractionDetailCoverage,
@@ -47,6 +48,9 @@ internal class GlassRetainedLayerPlan(
   val layers: List<GlassRetainedLayer>,
   val allowsEmpty: Boolean = false,
 ) {
+  val presentedRimSize: IntSize?
+    get() = layers.firstOrNull { it.kind == GlassRetainedLayerKind.PresentedRim }?.size
+
   fun retainedPixelCountOrNull(): Long? {
     var total = 0L
     for (layer in layers) {

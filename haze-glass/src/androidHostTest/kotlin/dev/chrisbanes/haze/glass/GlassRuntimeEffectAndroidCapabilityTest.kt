@@ -79,7 +79,7 @@ class GlassRuntimeEffectAndroidCapabilityTest {
     effect.delegate = effect.updateDelegate()
 
     assertThat(effect.preparedRender).isNotNull()
-    assertThat(effect.delegate is RuntimeShaderGlassDelegate).isTrue()
+    assertThat(effect.delegate is FusedGlassDelegate).isTrue()
   }
 
   @Test
@@ -205,7 +205,7 @@ class GlassRuntimeEffectAndroidCapabilityTest {
     assertThat(prepared.params.tint).isEqualTo(tint)
     assertThat(prepared.params.chromaticAberrationStrength).isEqualTo(0.35f)
     assertThat(prepared.params.chromaticAberrationMode)
-      .isEqualTo(ChromaticAberrationMode.Full.ordinal.toFloat())
+      .isEqualTo(ChromaticAberrationMode.Full)
     assertThat(prepared.params.contrast).isEqualTo(0.2f)
     assertThat(prepared.params.whitePoint).isEqualTo(0.1f)
     assertThat(prepared.params.chromaMultiplier).isEqualTo(1.2f)
@@ -235,7 +235,7 @@ class GlassRuntimeEffectAndroidCapabilityTest {
     assertFailure { context.prepareDraw(effect, configuration, hardware) }
       .hasMessage(LAYER_REJECTED)
 
-    assertThat(effect.delegate).isInstanceOf<RuntimeShaderGlassDelegate>()
+    assertThat(effect.delegate).isInstanceOf<FusedGlassDelegate>()
     assertThat(effect.preparedRender).isNotNull()
   }
 

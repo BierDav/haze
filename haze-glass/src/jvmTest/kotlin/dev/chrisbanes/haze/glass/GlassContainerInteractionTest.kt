@@ -159,7 +159,7 @@ class GlassContainerInteractionTest : ContextTest() {
     fixture.setGap(10)
     assertThat(fixture.owner().model.surfaces).hasSize(1)
     val activeMerged = fixture.capture()
-    assertThat(fixture.owner().renderer.runtimeSurfaces.single().delegate).isInstanceOf<RuntimeShaderGlassDelegate>()
+    assertThat(fixture.owner().renderer.runtimeSurfaces.single().delegate).isInstanceOf<RetainedStageGlassDelegate>()
     assertThat(regionDifference(activeMerged, idleSeparate, 40, 60, 140, 140)).isGreaterThan(0.005f)
     fixture.release(fixture.firstSource, fixture.activePress!!)
     val idleMerged = fixture.capture()
@@ -429,11 +429,11 @@ class GlassContainerInteractionTest : ContextTest() {
     fixture.assertFallback()
     fixture.capture()
     val idlePaths = fixture.mergedPaths()
-    assertThat(idlePaths.exclusiveBuilt()).isFalse()
+    assertThat(idlePaths.exclusiveBuiltForTest).isFalse()
     fixture.press(fixture.firstSource)
     fixture.capture()
     val litPaths = fixture.mergedPaths()
-    assertThat(litPaths.exclusiveBuilt()).isFalse()
+    assertThat(litPaths.exclusiveBuiltForTest).isFalse()
     assertThat(litPaths).isSameInstanceAs(idlePaths)
   }
 
@@ -678,8 +678,8 @@ class GlassContainerInteractionTest : ContextTest() {
         assertThat(current.delegate).isInstanceOf<FallbackGlassDelegate>()
         assertThat(current.lastDrawDelegateForTest).isNotNull().isInstanceOf<FallbackGlassDelegate>()
       } else {
-        assertThat(current.delegate).isInstanceOf<RuntimeShaderGlassDelegate>()
-        assertThat(current.lastDrawDelegateForTest).isNotNull().isInstanceOf<RuntimeShaderGlassDelegate>()
+        assertThat(current.delegate).isInstanceOf<RetainedStageGlassDelegate>()
+        assertThat(current.lastDrawDelegateForTest).isNotNull().isInstanceOf<RetainedStageGlassDelegate>()
       }
     }
     assertRenderer()
@@ -873,7 +873,7 @@ class GlassContainerInteractionTest : ContextTest() {
     val fixture = cluster(pressed = GlassStyle { pressed { animate(linear, linear) { scale(0.9f) } } })
     fixture.capture()
     val runtime = fixture.owner().renderer.runtimeSurfaces.single()
-    val delegate = runtime.delegate as RuntimeShaderGlassDelegate
+    val delegate = runtime.delegate as RetainedStageGlassDelegate
     mainClock.autoAdvance = false
     runBlocking { fixture.firstSource.emit(PressInteraction.Press(Offset(50f, 40f))) }
     var sourceRecords = delegate.sourceRecordCount
@@ -897,7 +897,7 @@ class GlassContainerInteractionTest : ContextTest() {
     val fixture = cluster(adjustableGap = true)
     fixture.capture()
     val delegate = fixture.owner().renderer.runtimeSurfaces.single().delegate
-    assertThat(delegate).isInstanceOf<RuntimeShaderGlassDelegate>()
+    assertThat(delegate).isInstanceOf<RetainedStageGlassDelegate>()
     val field = fixture.field()
     fixture.setGap(20)
     assertThat(fixture.field()).isNotEqualTo(field)
@@ -911,6 +911,7 @@ class GlassContainerInteractionTest : ContextTest() {
     fixture.capture()
     val runtime = fixture.owner().renderer.runtimeSurfaces.single()
     val delegate = runtime.delegate
+    val selections = runtime.delegateSelectionCountForTest
     var creations = 0
     // Change the factory and the snapshot together, so no draw clears the dirty bit before the update.
     runOnIdle {
@@ -923,10 +924,11 @@ class GlassContainerInteractionTest : ContextTest() {
     waitForIdle()
     fixture.capture()
     assertThat(fixture.owner().renderer.runtimeSurfaces.single().delegate).all {
-      isInstanceOf<RuntimeShaderGlassDelegate>()
+      isInstanceOf<RetainedStageGlassDelegate>()
       isNotSameInstanceAs(delegate)
     }
     assertThat(creations).isGreaterThan(0)
+    assertThat(runtime.delegateSelectionCountForTest).isGreaterThan(selections)
   }
 
   private val linear300 = tween<Float>(300, easing = LinearEasing)
@@ -972,15 +974,8 @@ class GlassContainerInteractionTest : ContextTest() {
     }
 
     fun mergedPaths(): FallbackMergedPaths {
-      val delegate = owner().renderer.runtimeSurfaces.single().delegate
-      val prepared = delegate.javaClass.getDeclaredField("preparedDraw").run {
-        isAccessible = true
-        get(delegate)
-      }
-      return prepared.javaClass.getDeclaredField("mergedPaths").run {
-        isAccessible = true
-        get(prepared) as FallbackMergedPaths
-      }
+      val delegate = owner().renderer.runtimeSurfaces.single().delegate as FallbackGlassDelegate
+      return checkNotNull(delegate.preparedMergedPathsForTest)
     }
 
     fun capture() = test.onNodeWithTag("root").captureToImage().toPixelMap()
@@ -1165,11 +1160,6 @@ private fun regionDifference(
     count += 3
   }
   return difference / count
-}
-
-internal fun FallbackMergedPaths.exclusiveBuilt(): Boolean = javaClass.getDeclaredField("exclusive\$delegate").run {
-  isAccessible = true
-  (get(this@exclusiveBuilt) as Lazy<*>).isInitialized()
 }
 
 private fun Assert<Rect>.isCloseTo(expected: Rect) = all {

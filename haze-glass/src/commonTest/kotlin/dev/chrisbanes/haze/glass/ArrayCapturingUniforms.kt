@@ -10,26 +10,29 @@ import assertk.assertions.contains
 import assertk.assertions.isEqualTo
 import assertk.assertions.isSameInstanceAs
 import dev.chrisbanes.haze.RuntimeShaderUniformProvider
+import dev.chrisbanes.haze.test.ShaderUniformUploads
 
-/** Records each array uniform by reference in [arrays], and accepts every other uniform. */
+/** Records upload names and types, retaining array values by reference in [arrays]. */
 internal class ArrayCapturingUniforms : RuntimeShaderUniformProvider {
   val arrays = mutableMapOf<String, FloatArray>()
+  val uploads = ShaderUniformUploads()
 
-  override fun setColorUniform(name: String, color: Color) = Unit
+  override fun setColorUniform(name: String, color: Color) = uploads.record(name, "color")
 
-  override fun setFloatUniform(name: String, value: Float) = Unit
+  override fun setFloatUniform(name: String, value: Float) = uploads.record(name, "float[1]")
 
-  override fun setFloatUniform(name: String, value1: Float, value2: Float) = Unit
+  override fun setFloatUniform(name: String, value1: Float, value2: Float) = uploads.record(name, "float[2]")
 
-  override fun setFloatUniform(name: String, value1: Float, value2: Float, value3: Float, value4: Float) = Unit
+  override fun setFloatUniform(name: String, value1: Float, value2: Float, value3: Float, value4: Float) = uploads.record(name, "float[4]")
 
   override fun setFloatUniform(name: String, values: FloatArray) {
     arrays[name] = values
+    uploads.record(name, "float[${values.size}]")
   }
 
-  override fun setIntUniform(name: String, value: Int) = Unit
+  override fun setIntUniform(name: String, value: Int) = uploads.record(name, "int[1]")
 
-  override fun setChildShader(name: String, shader: Shader) = Unit
+  override fun setChildShader(name: String, shader: Shader) = uploads.record(name, "shader")
 }
 
 /**

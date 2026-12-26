@@ -7,6 +7,7 @@
 package dev.chrisbanes.haze.blur
 
 import android.content.Context
+import android.os.Build
 import android.renderscript.Allocation
 import android.renderscript.BaseObj
 import android.renderscript.RSIllegalArgumentException
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import assertk.assertAll
 import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.containsExactly
@@ -44,6 +46,7 @@ import dev.chrisbanes.haze.HazeEffectFactory
 import dev.chrisbanes.haze.HazeEffectRenderer
 import dev.chrisbanes.haze.HazeEffectRuntimeDrawScope
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeLogger
 import dev.chrisbanes.haze.TrimMemoryLevel
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.test.ContextTest
@@ -51,11 +54,16 @@ import dev.chrisbanes.haze.test.ScreenshotTest
 import dev.chrisbanes.haze.test.ScreenshotUiTest
 import dev.chrisbanes.haze.test.runScreenshotTest
 import kotlin.test.Test
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowBuild
+import org.robolectric.shadows.ShadowLog
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -333,9 +341,24 @@ class RenderScriptReleaseAndroidHostTest : ContextTest() {
     val rsContext = delegate().getRenderScriptContext(IntSize(8, 8))
 
     rsContext.receiveInputBuffer { throw RSRuntimeException("injected") }
+    rsContext.receiveInputBuffer { }
 
     assertFailure { runBlocking { withTimeout(1_000) { rsContext.awaitSurfaceWritten() } } }
       .isInstanceOf<RSRuntimeException>()
+  }
+
+  @Test
+  fun release_closesTheChannelAndResumesAWaitingReceiver() = runBlocking<Unit> {
+    val context = delegate().getRenderScriptContext(IntSize(8, 8))
+    var failure: Throwable? = null
+    val waiter = launch(start = CoroutineStart.UNDISPATCHED) {
+      failure = runCatching { context.awaitSurfaceWritten() }.exceptionOrNull()
+    }
+
+    context.release()
+    withTimeout(1_000) { waiter.join() }
+
+    assertThat(checkNotNull(failure)).isInstanceOf<ClosedReceiveChannelException>()
   }
 
   @Test
@@ -365,11 +388,7 @@ class RenderScriptReleaseAndroidHostTest : ContextTest() {
   ).also(delegates::add)
 }
 
-internal fun RenderScriptContext.isDestroyed(): Boolean =
-  RenderScriptContext::class.java.getDeclaredField("isDestroyed").run {
-    isAccessible = true
-    getBoolean(this@isDestroyed)
-  }
+internal fun RenderScriptContext.isDestroyed(): Boolean = isDestroyedForTest
 
 internal fun BaseObj.isDestroyed(): Boolean =
   BaseObj::class.java.getDeclaredField("mDestroyed").run {
@@ -385,10 +404,12 @@ internal fun Allocation.bufferNotifier(): Any? =
 
 /**
  * The values of the framework's static map, which pins each allocation given a buffer listener.
+ * RenderScript exposes no registration query, and a destroyed allocation can remain pinned
+ * without a listener, so listener delivery and destruction cannot establish absence from the map.
  * Match them by identity: `BaseObj.equals` compares native IDs, which are 0 once destroyed, and
  * Robolectric gives every object ID 1, so the map holds only the last allocation added.
  */
-internal fun allocationMapValues(): List<Any?> =
+private fun allocationMapValues(): List<Any?> =
   Allocation::class.java.getDeclaredField("mAllocationMap").run {
     isAccessible = true
     val map = get(null) as Map<*, *>
@@ -406,6 +427,55 @@ private object UnusedGraphicsContext : GraphicsContext {
  * delegate's write is replaced and a full draw runs the update that calls it.
  */
 class RenderScriptSurfaceFailureAndroidHostTest : ScreenshotTest() {
+  @Test
+  @Config(sdk = [35])
+  fun createOrNull_logsInitializationFailureAndAllowsRetry() = runScreenshotTest {
+    val fingerprint = Build.FINGERPRINT
+    val logging = HazeLogger.enabled
+    val create = SharedRenderScript.create
+    var attempts = 0
+    val successes = mutableListOf<Boolean>()
+    try {
+      ShadowBuild.setFingerprint("device")
+      HazeLogger.enabled = true
+      SharedRenderScript.create = { context ->
+        if (++attempts == 1) throw RSRuntimeException("Injected RenderScript initialization failure")
+        create(context)
+      }
+      val factory = HazeEffectFactory {
+        object : HazeEffectRenderer<Unit> {
+          override fun HazeEffectDrawScope.draw(style: Unit) {
+            if (successes.isEmpty()) {
+              val runtime = this as HazeEffectRuntimeDrawScope
+              repeat(2) {
+                val delegate = RenderScriptBlurVisualEffectDelegate.createOrNull(BlurVisualEffect(), runtime)
+                successes += delegate != null
+                delegate?.detach()
+              }
+            }
+            drawInput()
+          }
+        }
+      }
+
+      setContent {
+        Box(Modifier.size(100.dp).hazeEffect(factory, HazeInput.Content, Unit))
+      }
+      frame()
+
+      val log = ShadowLog.getLogsForTag(RenderScriptBlurVisualEffectDelegate.TAG)
+      assertAll {
+        assertThat(successes).containsExactly(false, true)
+        assertThat(attempts).isEqualTo(2)
+        assertThat(log.any { "Injected RenderScript initialization failure" in it.msg }).isTrue()
+      }
+    } finally {
+      SharedRenderScript.create = create
+      HazeLogger.enabled = logging
+      ShadowBuild.setFingerprint(fingerprint)
+    }
+  }
+
   @Test
   @Config(sdk = [35])
   fun updateSurface_surfaceDrawThrows_doesNotReportOutputUpdated() = runScreenshotTest {

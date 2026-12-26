@@ -46,6 +46,19 @@ internal class FallbackGlassDelegate(
   private var preparedDraw: FallbackGlassPreparedDraw? = null
   private val groupAlpha = RetainedGlassGroupAlphaLayer()
   private val filteredInput = FallbackGlassInput()
+  internal val groupAlphaLayerForTest get() = groupAlpha.layer
+  internal val groupAlphaAvailableForTest get() = groupAlpha.isAvailable
+  internal val preparedDrawForTest: Any? get() = preparedDraw
+  internal val preparedStyleForTest get() = preparedDraw?.style
+  internal val preparedShapePathForTest get() = preparedDraw?.shapePath
+  internal val preparedMergedPathsForTest get() = preparedDraw?.mergedPaths
+  internal val preparedHighlightBrushForTest get() = preparedDraw?.highlightBrush
+  internal val preparedEdgeBrushForTest get() = preparedDraw?.edgeBrush
+  internal val preparedEdgeDirectBrushForTest get() = preparedDraw?.edgeDirectBrush
+  internal val preparedEdgeStrokeForTest get() = preparedDraw?.edgeStroke
+  internal val preparedEdgeShadowBrushForTest get() = preparedDraw?.edgeShadowBrush
+  internal val preparedEdgeOutlineStrokeForTest get() = preparedDraw?.edgeOutlineStroke
+  internal val filteredInputSourceLayerForTest get() = filteredInput.sourceLayerForTest
   internal val filteredInputLayerForTest get() = filteredInput.filtered
   internal val filteredInputEffectForTest get() = filteredInput.lastEffectForTest
   internal val filteredInputRecordCountForTest: Int get() = filteredInput.filteredRecordCount
@@ -56,6 +69,13 @@ internal class FallbackGlassDelegate(
   internal var groupAlphaSizeForTest: IntSize? = null
     private set
   private var graphicsContext: GraphicsContext? = null
+
+  internal fun prepareFilteredInputForCaptureForTest(captureSize: IntSize, groupSize: IntSize?): Boolean =
+    filteredInput.prepareForCapture(captureSize, groupSize)
+
+  internal fun releaseGroupAlphaForTest(graphicsContext: GraphicsContext) {
+    groupAlpha.release(graphicsContext)
+  }
 
   override val drawsContentBehind: Boolean get() = true
 
@@ -309,7 +329,6 @@ internal class FallbackGlassDelegate(
                   captureBounds,
                   groupSize,
                   drawScrim,
-                  memberBackgroundColors = mergedPaths.field.members.map { it.backgroundColor },
                   drawBackground,
                 )
               }
@@ -440,6 +459,10 @@ internal class FallbackGlassDelegate(
 
   override fun clearRetainedOutput() {
     filteredInput.release()
+  }
+
+  override fun invalidateRetainedOutput() {
+    filteredInput.releaseLayers()
   }
 
   override fun detach() {
@@ -652,7 +675,7 @@ private fun DrawScope.drawMemberColours(
 ) {
   for (index in members.indices.reversed()) {
     val memberColor = color(members[index])
-    // Src with path coverage wipes the member's whole bounding box on the API 23-27 renderer;
+    // Src with path coverage wipes the member's whole bounding box on the API 24-27 renderer;
     // DstOut then Plus is the same coverage blend without that.
     drawPath(paths[index], Color.Black, blendMode = BlendMode.DstOut)
     drawPath(
@@ -681,14 +704,17 @@ internal class FallbackMergedPaths(val field: GlassMergedField) {
     }
   }
 
-  /** Each member minus every earlier member, for drawing without a layer. */
-  val exclusive: List<Path> by lazy(LazyThreadSafetyMode.NONE) {
+  private val exclusivePaths = lazy(LazyThreadSafetyMode.NONE) {
     var covered = Path()
     members.map { path ->
       Path().apply { op(path, covered, PathOperation.Difference) }
         .also { covered = Path().apply { op(covered, path, PathOperation.Union) } }
     }
   }
+
+  /** Each member minus every earlier member, for drawing without a layer. */
+  val exclusive: List<Path> by exclusivePaths
+  internal val exclusiveBuiltForTest: Boolean get() = exclusivePaths.isInitialized()
 
   private var outset: Pair<Float, List<Path>>? = null
 

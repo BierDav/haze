@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -26,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isNull
 import kotlin.test.Test
@@ -120,6 +123,40 @@ class HazeBackdropFallbackTest {
   }
 
   @Test
+  fun backdropLayer_resizeUpdatesBoundsPassedToRenderer() = runComposeUiTest {
+    val height = mutableStateOf(50.dp)
+    val nativeRenderer = TestBackdropRenderer()
+    val effectRenderer = HealthyBackdropRenderer()
+    val previousFlag = HazeFeatureFlags.isPlatformBackdropEnabled
+    HazeFeatureFlags.isPlatformBackdropEnabled = true
+    try {
+      setContent {
+        Box(Modifier.size(100.dp)) {
+          Box(
+            Modifier.size(width = 100.dp, height = height.value)
+              .then(
+                FaultInjectedEffectElement(
+                  input = HazeInput.Backdrop(),
+                  lifecycle = LocalLifecycleOwner.current.lifecycle,
+                  createRenderer = { nativeRenderer },
+                  renderer = effectRenderer,
+                ),
+              ),
+          )
+        }
+      }
+      waitForIdle()
+      assertThat(nativeRenderer.lastBounds).isEqualTo(Rect(0f, 0f, 100f, 50f))
+
+      runOnIdle { height.value = 80.dp }
+      waitForIdle()
+      assertThat(nativeRenderer.lastBounds).isEqualTo(Rect(0f, 0f, 100f, 80f))
+    } finally {
+      HazeFeatureFlags.isPlatformBackdropEnabled = previousFlag
+    }
+  }
+
+  @Test
   fun contentLayer_noClipNoExpansion_positiveOutset_inflatesByOutset() {
     assertThat(captureContentLayerSize(outsetPx = 6f)).isEqualTo(Size(112f, 112f))
     assertThat(captureContentLayerSize(outsetPx = 0f)).isEqualTo(Size(100f, 100f))
@@ -198,6 +235,8 @@ class HazeBackdropFallbackTest {
   fun rendererCreationFailure_activatesFallbackWithoutEscapingDraw() = runComposeUiTest {
     val state = HazeState()
     var creationAttempts = 0
+    var demandInFailureDraw: Boolean? = null
+    val attached = mutableStateOf(true)
     val previousFlag = HazeFeatureFlags.isPlatformBackdropEnabled
     HazeFeatureFlags.isPlatformBackdropEnabled = true
     try {
@@ -210,22 +249,32 @@ class HazeBackdropFallbackTest {
               .hazeSource(state)
               .background(Color.Red),
           )
-          Box(
-            Modifier
-              .fillMaxSize()
-              .testTag("creation-effect")
-              .then(
-                FaultInjectedEffectElement(
-                  input = HazeInput.Backdrop(state),
-                  lifecycle = lifecycle,
-                  createRenderer = {
-                    creationAttempts++
-                    error("test renderer creation failure")
-                  },
-                  renderer = ThrowingBackdropRenderer(),
-                ),
-              ),
-          )
+          if (attached.value) {
+            Box(
+              Modifier
+                .fillMaxSize()
+                .testTag("creation-effect")
+                .then(
+                  FaultInjectedEffectElement(
+                    input = HazeInput.Backdrop(state),
+                    lifecycle = lifecycle,
+                    createRenderer = {
+                      creationAttempts++
+                      error("test renderer creation failure")
+                    },
+                    renderer = ThrowingBackdropRenderer(),
+                  ),
+                )
+                .drawWithContent {
+                  if (creationAttempts == 1 && demandInFailureDraw == null) {
+                    demandInFailureDraw = Snapshot.withoutReadObservation {
+                      state.hasSourceDemand
+                    }
+                  }
+                  drawContent()
+                },
+            )
+          }
         }
       }
       waitForIdle()
@@ -234,6 +283,12 @@ class HazeBackdropFallbackTest {
         .isEqualTo(Color.Red)
       assertThat(state.areas.single().captureConsumerCount).isEqualTo(1)
       assertThat(creationAttempts).isEqualTo(1)
+      assertThat(checkNotNull(demandInFailureDraw)).isFalse()
+
+      runOnIdle { attached.value = false }
+      waitForIdle()
+      assertThat(state.hasSourceDemand).isFalse()
+      assertThat(state.areas.single().captureConsumerCount).isEqualTo(0)
     } finally {
       HazeFeatureFlags.isPlatformBackdropEnabled = previousFlag
     }

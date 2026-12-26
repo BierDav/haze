@@ -4,6 +4,7 @@
 package dev.chrisbanes.haze
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.LocalAwtWindow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.TransformOrigin
@@ -40,7 +42,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isNotSameInstanceAs
 import assertk.assertions.isSameInstanceAs
 import dev.chrisbanes.haze.test.ContextTest
-import java.awt.Frame
+import dev.chrisbanes.haze.test.createTestWindow
 import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class, InternalHazeApi::class, ExperimentalComposeUiApi::class)
@@ -354,6 +356,30 @@ class HazeEffectPlacementUpdateTest : ContextTest() {
   }
 
   @Test
+  fun screenStrategy_sourceBeyondRootClipsLayerInEffectCoordinates() = runComposeUiTest {
+    val state = HazeState().apply { positionStrategy = HazePositionStrategy.Screen }
+    var effectNode: HazeEffectNode? = null
+    setContent {
+      BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The source extends 40 dp beyond the root's right edge. From the effect at x=80 dp,
+        // its right edge still reaches past the root, so it limits the effect's layer width.
+        Box(Modifier.offset(x = maxWidth - 40.dp).size(80.dp).hazeSource(state))
+        Spacer(
+          Modifier.offset(x = 80.dp).size(maxWidth, 80.dp)
+            .hazeEffect(factory = TestEffectFactory, input = HazeInput.Sources(state), style = Unit)
+            .captureEffectNode { effectNode = it },
+        )
+      }
+    }
+    waitForIdle()
+    val node = checkNotNull(effectNode)
+    val rightInset = with(density) { 40.dp.toPx() }
+    assertThat(node.resolvedPositionStrategy).isEqualTo(HazePositionStrategy.Screen)
+    assertThat(node.layerSize).isEqualTo(Size(node.rootBounds.width - rightInset, node.size.height))
+    assertThat(node.layerOffset).isEqualTo(Offset.Zero)
+  }
+
+  @Test
   fun screenStrategyMove_globallyPositionedWithoutPlacementRecord_updates() = runComposeUiTest {
     val hazeState = HazeState()
     val sourceWindow = createTestWindow("SourceWindow")
@@ -394,8 +420,8 @@ class HazeEffectPlacementUpdateTest : ContextTest() {
       assertThat(node.sourceTransformInEffect(area).map(Offset.Zero))
         .isEqualTo(initialOffset - Offset(40f, 0f))
     } finally {
-      (sourceWindow as? Frame)?.dispose()
-      (effectWindow as? Frame)?.dispose()
+      sourceWindow.dispose()
+      effectWindow.dispose()
     }
   }
 
@@ -453,8 +479,8 @@ class HazeEffectPlacementUpdateTest : ContextTest() {
       assertThat(node.sourceTransformInEffect(area).map(Offset.Zero))
         .isEqualTo(initialOffset + Offset(40f, 0f))
     } finally {
-      (sourceWindow as? Frame)?.dispose()
-      (effectWindow as? Frame)?.dispose()
+      sourceWindow.dispose()
+      effectWindow.dispose()
     }
   }
 }

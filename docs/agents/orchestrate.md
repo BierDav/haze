@@ -1,26 +1,41 @@
-# Deliver tasks
+# Repository lead facts
 
-## Tracker
+Use these facts for `github.com/chrisbanes/haze` with the T3 Code binding. This file also holds
+the GitHub Project board binding.
+
+| Fact | Value |
+| --- | --- |
+| Ledger | `~/.local/state/orchestrate/github.com/chrisbanes/haze/tasks.json`, outside project checkouts |
+| Routing | Use subagent-delegation's cross-provider model choice for the worker and, separately, for an independent reviewer on a different model. Hold if no such route is available. |
+| Scheduled checks | 09:00 and 16:00 Europe/London, Monday through Friday |
+| Worker limit, escalations and extension points | The orchestrate skill's standalone defaults |
+| Board binding | [Board binding](#board-binding) |
+
+## Board binding
+
+- Chris's GitHub login: `chrisbanes`
+
+### Tracker
 
 - Provider: `github`
 
-## Code host
+### Code host
 
 - Provider: `github`
 
-## Scope
+### Scope
 
 - Type: `project`
 - URL: `https://github.com/users/chrisbanes/projects/7`
 
-## Repository
+### Repository
 
 - Host: `github.com`
 - Repository: `chrisbanes/haze`
 - Default branch: `main`
 - Base branch: `main`
 
-## Project
+### Project
 
 - Owner: `chrisbanes`
 - Number: `7`
@@ -28,7 +43,7 @@
 - Node ID: `PVT_kwHOAAN4ns4Beqrm`
 - Filter: `none`
 
-## Status
+### Status
 
 - Field name: `Status`
 - Field ID: `PVTSSF_lAHOAAN4ns4BeqrmzhZDK4M`
@@ -39,12 +54,12 @@
 - Done name: `Done`
 - Done option ID: `98236657`
 
-## Triage
+### Triage
 
 - Needs-triage label: `needs-triage`
 - Needs-triage label ID: `LA_kwDOKlhej88AAAACs_RcYQ`
 
-## Work Roles
+### Work Roles
 
 - Agent-work label: `ready-for-agent`
 - Agent-work label ID: `LA_kwDOKlhej88AAAACs_Rv0w`
@@ -53,7 +68,7 @@
 - Human-work label: `ready-for-human`
 - Human-work label ID: `LA_kwDOKlhej88AAAACs_Rx-w`
 
-## Priority
+### Priority
 
 - Field name: `Priority`
 - Field ID: `PVTSSF_lAHOAAN4ns4BeqrmzhZDLC4`
@@ -62,7 +77,7 @@
   2. `P1`: `0a877460`
   3. `P2`: `da944a9c`
 
-## Merge Policy
+### Merge Policy
 
 - Method: `squash`
 - Issue closure: `closing-keyword`
@@ -75,7 +90,4 @@
 
 | Issue and node ID | Project item ID | Assignee | Pre-cutover Status ID | Post-cutover Status ID | Kind | Original binding commit and digest | Pause and payload digest |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [#1749](https://github.com/chrisbanes/haze/issues/1749) `I_kwDOKlhej88AAAABc9e79A` | `PVTI_lAHOAAN4ns4BeqrmzhGfmps` | `chrisbanes` | `61e4505c` | `61e4505c` | `authority-pause` | `5d2c766f329384aafc440528409f4a0593eb8db2` `sha256:58bf5b54e076f3804b18479c21d6074085642657a0929bf05675ee1aae787e2d` | [Pause](https://github.com/chrisbanes/haze/issues/1749#issuecomment-6986894758) `a494cf5720f5ad1890ca6a1eb00052b1cfdb07166c4f416177dfb108b22f0f1a` |
-| [#1755](https://github.com/chrisbanes/haze/issues/1755) `I_kwDOKlhej88AAAABdFPvXA` | `PVTI_lAHOAAN4ns4BeqrmzhGndbc` | `chrisbanes` | `61e4505c` | `61e4505c` | `authority-pause` | `86c29d451f48795177873065ab073d3bdcbb3fc7` `sha256:8ea13f525ff616cc7395c0c4db218cec9528846c7aa259afd56c16b76dab72b7` | [Pause](https://github.com/chrisbanes/haze/issues/1755#issuecomment-6986896042) `f1fef3568fef34592fdd530ee03aa67df17fc54fe1d413d93b96d15611c78743` |
 | [#1762](https://github.com/chrisbanes/haze/issues/1762) `I_kwDOKlhej88AAAABdW0ngg` | `PVTI_lAHOAAN4ns4BeqrmzhG3jqI` | `chrisbanes` | `61e4505c` | `61e4505c` | `authority-pause` | `5d2c766f329384aafc440528409f4a0593eb8db2` `sha256:58bf5b54e076f3804b18479c21d6074085642657a0929bf05675ee1aae787e2d` | [Pause](https://github.com/chrisbanes/haze/issues/1762#issuecomment-6986897718) `7268b67db66135cbb853c2180582138303b100fcda17ad8c1f234dac2e53b542` |
-| [#1778](https://github.com/chrisbanes/haze/issues/1778) `I_kwDOKlhej88AAAABeSnFyQ` | `PVTI_lAHOAAN4ns4BeqrmzhHzjrI` | `chrisbanes` | `61e4505c` | `61e4505c` | `authority-pause` | `86c29d451f48795177873065ab073d3bdcbb3fc7` `sha256:8ea13f525ff616cc7395c0c4db218cec9528846c7aa259afd56c16b76dab72b7` | [Pause](https://github.com/chrisbanes/haze/issues/1778#issuecomment-6986899062) `b2ff6e265fc7523fdb4f2d2f1bf09234be7d396182c70f9bd95529337074b555` |

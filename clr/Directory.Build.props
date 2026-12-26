@@ -7,7 +7,7 @@
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
     <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts/packages/</PackageOutputPath>
 
-    <!-- Upstream sources: haze tag 2.2.0 (this repository), one level up. -->
+    <!-- Upstream sources: Haze in this repository, one level up. -->
     <HazeRoot>$(MSBuildThisFileDirectory)../</HazeRoot>
     <DotKtXHazeVersion>0.1.0$(DotKtXVersionSuffix)</DotKtXHazeVersion>
     <DotKtXCoroutinesVersion>[0.9.20-bierdav.6]</DotKtXCoroutinesVersion>
