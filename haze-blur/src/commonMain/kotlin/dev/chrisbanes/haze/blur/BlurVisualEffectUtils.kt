@@ -22,7 +22,6 @@ import dev.chrisbanes.haze.HazeLogger
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.InternalHazeApi
 import dev.chrisbanes.haze.PlatformRenderEffect
-import dev.chrisbanes.haze.Poko
 import dev.chrisbanes.haze.trace
 
 /**
@@ -105,8 +104,7 @@ internal fun BlurVisualEffect.clearRenderEffectCache() {
   backdropSlot.reset()
 }
 
-@Poko
-internal class RenderEffectParams(
+internal data class RenderEffectParams(
   val blurRadius: Dp,
   val noiseFactor: Float,
   val scale: Float,
@@ -127,8 +125,7 @@ internal class RenderEffectParams(
   val blurTileMode: TileMode,
 )
 
-@Poko
-internal class RenderEffectCacheKey(
+internal data class RenderEffectCacheKey(
   val blurRadiusPx: Float,
   val noiseFactor: Float,
   val scale: Float,
